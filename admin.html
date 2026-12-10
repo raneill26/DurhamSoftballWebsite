@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007194">
+<link rel="stylesheet" href="assets/css/site.css?v=t007195">
 </head>
 <body>
 <div data-header=""></div>
@@ -26,10 +26,10 @@
 </main>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007194"></script>
-<script src="assets/js/data.js?v=t007194"></script>
-<script src="assets/js/api.js?v=t007194"></script>
-<script src="assets/js/site.js?v=t007194"></script>
+<script src="assets/js/config.js?v=t007195"></script>
+<script src="assets/js/data.js?v=t007195"></script>
+<script src="assets/js/api.js?v=t007195"></script>
+<script src="assets/js/site.js?v=t007195"></script>
 <script>
 (function(){
   var root=document.getElementById('admin-root');
@@ -277,11 +277,14 @@
 
   /* ---------------- team passcodes ---------------- */
   function passPanel(){
+    /* ST feeds the team list below, so make sure it is loaded first. */
+    if(!ST.loaded){ panel('<p class="muted">Loading teams…</p>'); return ensureTeams().then(passPanel); }
     panel('<div class="form-card"><h2 class="h-sm" style="margin-bottom:6px">Team passcodes</h2>'+
       '<p class="muted" style="font-size:.9rem;margin-bottom:18px">Captains use these to log attendance. '+
       '</p>'+
-      DS.TEAMS.map(function(t){
-        return '<div class="admin-item" data-id="'+t.id+'"><img src="'+t.logo+'" alt="">'+
+      (ST.list.length?ST.list:DS.TEAMS).map(function(t){
+        return '<div class="admin-item" data-id="'+t.id+'">'+
+          (t.logo?'<img src="'+t.logo+'" alt="">':'<div></div>')+
           '<div class="meta"><b>'+DSUI.esc(t.name)+'</b>'+
           '<input type="text" data-code placeholder="New passcode" '+
           'style="width:100%;margin-top:6px;border:1px solid var(--line);border-radius:4px;padding:7px 9px;font-size:.9rem"></div>'+
@@ -364,8 +367,6 @@
       });
     }).catch(function(e){ setHTML('reg-toggle', msg('err',DSUI.esc(e.message))); });
   }
-
-  function teamName(id){ var t=DS.byId[id]; return t?t.short:(id||''); }
 
   var regFilter = 'all';
 
@@ -615,15 +616,93 @@
       }).join('')+'</select>';
   }
 
+  /* ---------------- teams in the live season ----------------
+     data.js holds the hardcoded 2026 team list. A season rollover copies teams
+     with new ids (alp416 becomes alp416-2027-spring), so anything that reads
+     DS.TEAMS is looking at the wrong season the moment the owner rolls over.
+     The database is the authority; data.js is only the offline fallback and the
+     source of the short display names and crests.                            */
+  var ST = { season:null, list:[], byId:{}, loaded:false };
+
+  /* A copied team keeps its original id with the season appended. Recovering
+     the base id is what lets a new season inherit the short names and logos. */
+  function baseTeamId(id, season){
+    if(!season) return id;
+    var suffix='-'+season;
+    return (id.length>suffix.length && id.slice(-suffix.length)===suffix)
+      ? id.slice(0, -suffix.length) : id;
+  }
+
+  function ensureTeams(force){
+    if(ST.loaded && !force) return Promise.resolve(ST);
+    return Promise.all([DSAPI.season(), DSAPI.teams()]).then(function(both){
+      var season=both[0], rows=both[1]||[];
+      /* No teams in the live season yet (a fresh season created without
+         copying) means falling back would show last season's teams and every
+         + would fail. Better to show nothing and say why. */
+      ST.season=season;
+      ST.list=rows.map(function(r){
+        var base=DS.byId[baseTeamId(r.id, season)];
+        return { id:r.id, name:r.name, league:r.league,
+                 short:(base&&base.short)||r.name, logo:base&&base.logo };
+      }).sort(function(a,b){ return a.name.localeCompare(b.name); });
+      ST.byId={}; ST.list.forEach(function(t){ ST.byId[t.id]=t; });
+      ST.loaded=true;
+      return ST;
+    }).catch(function(e){
+      /* Offline or the function is missing: fall back to data.js so the tab
+         still renders, and let the caller surface the warning. */
+      if(window.console) console.warn('Season teams lookup failed, using data.js:', e.message);
+      ST.season=DSAPI.seasonNow&&DSAPI.seasonNow();
+      ST.list=DS.TEAMS.slice().sort(function(a,b){ return a.name.localeCompare(b.name); });
+      ST.byId={}; ST.list.forEach(function(t){ ST.byId[t.id]=t; });
+      ST.loaded=true; ST.fellBack=true;
+      return ST;
+    });
+  }
+
+  /* Name for a team id, whichever season it belongs to. Falls through to
+     data.js and then to the raw id, so a stale game is still readable. */
+  function teamName(id){
+    if(ST.byId[id]) return ST.byId[id].short;
+    if(DS.byId[id]) return DS.byId[id].short;
+    var b=DS.byId[baseTeamId(id, ST.season)];
+    return (b&&b.short)||id;
+  }
+
   /* ---------------- schedule ---------------- */
   function teamOptions(sel){
-    return DS.TEAMS.slice().sort(function(a,b){return a.name.localeCompare(b.name);})
-      .map(function(t){return '<option value="'+t.id+'"'+(t.id===sel?' selected':'')+'>'+
-        DSUI.esc(t.name)+' ('+t.league+')</option>';}).join('');
+    var src=ST.list.length?ST.list:DS.TEAMS.slice().sort(function(a,b){return a.name.localeCompare(b.name);});
+    return src.map(function(t){return '<option value="'+t.id+'"'+(t.id===sel?' selected':'')+'>'+
+      DSUI.esc(t.name)+' ('+t.league+')</option>';}).join('');
   }
 
   function schedulePanel(){
-    panel('<div class="form-card"><h2 class="h-sm" style="margin-bottom:6px">Generate a full season</h2>'+
+    /* Re-read on every visit: the owner may have changed the live season on
+       the Seasons tab since this tab was last open. */
+    panel('<p class="muted">Loading the live season…</p>');
+    ensureTeams(true).then(drawSchedulePanel);
+  }
+
+  function drawSchedulePanel(){
+    var banner;
+    if(ST.fellBack){
+      banner=msg('warn','<strong>Could not reach the database.</strong> Showing the team list from '+
+        '<code>data.js</code>, which may not match the live season. Run '+
+        '<code>supabase/current_season.sql</code> if you have not yet.');
+    } else if(!ST.list.length){
+      banner=msg('err','<strong>The live season ('+DSUI.esc(ST.season||'none')+') has no teams.</strong> '+
+        'Nothing can be scheduled until it does. Go to the Seasons tab and create it again with '+
+        '"copy teams" ticked, or add teams to it first.');
+    } else {
+      banner='<div class="legend" style="margin-bottom:18px"><span class="legend-item">'+
+        '<strong>Live season:</strong> '+DSUI.esc(ST.season)+'</span>'+
+        '<span class="legend-item">'+ST.list.length+' teams</span>'+
+        '<span class="legend-item muted">Everything on this tab applies to that season only.</span></div>';
+    }
+
+    panel(banner+
+      '<div class="form-card"><h2 class="h-sm" style="margin-bottom:6px">Generate a full season</h2>'+
       '<p class="muted" style="font-size:.9rem;margin-bottom:16px">Builds a round-robin slate for every '+
       'team in the live season, You can also manually put in games below for rigging purposes. Any '+
       'games still marked <em>scheduled</em> will not be affected. Finals and recorded scores left alone.</p>'+
@@ -697,8 +776,6 @@
     return list.length ? list : SLOT_FALLBACK;
   }
 
-  function teamLabel(id){ var t=DS.byId[id]; return t ? t.short : id; }
-
   function loadGames(){
     var host=document.getElementById('glist'); if(!host) return;
     DSAPI.listGames().then(function(rows){ drawGrids(host, rows||[]); })
@@ -720,7 +797,7 @@
 
     var slots=timeSlots(rows);
     var leagues={};
-    DS.TEAMS.forEach(function(t){ leagues[t.league]=1; });
+    ST.list.forEach(function(t){ leagues[t.league]=1; });
 
     var html=
       '<div class="toolbar" style="margin-bottom:14px">'+
@@ -740,8 +817,7 @@
     }
 
     html+=Object.keys(leagues).sort().map(function(lg){
-      var teams=DS.TEAMS.filter(function(t){ return t.league===lg; })
-                        .sort(function(a,b){ return a.name.localeCompare(b.name); });
+      var teams=ST.list.filter(function(t){ return t.league===lg; });
       if(!teams.length) return '';
 
       return '<div class="table-wrap" style="margin-bottom:26px">'+
@@ -767,7 +843,7 @@
                   return '<td class="sgrid-cell '+(home?'is-home':'is-away')+'">'+
                     '<div class="sg-game">'+
                       '<span class="sg-ha">'+(home?'vs':'at')+'</span>'+
-                      '<span class="sg-opp">'+DSUI.esc(teamLabel(opp))+'</span>'+
+                      '<span class="sg-opp">'+DSUI.esc(teamName(opp))+'</span>'+
                       '<span class="sg-time">'+g.game_time.slice(0,5)+'</span>'+
                       (locked
                         ? '<span class="sg-lock" title="Has a result, delete it from the Results tab">&#9679;</span>'
@@ -785,7 +861,7 @@
     /* Anything the grid cannot show has to be visible somewhere, or deleting a
        stale game would be impossible. Happens when a game points at a team id
        that is not in data.js, e.g. after a season rollover renames ids. */
-    var orphans=rows.filter(function(g){ return !DS.byId[g.home_team] || !DS.byId[g.away_team]; });
+    var orphans=rows.filter(function(g){ return !ST.byId[g.home_team] || !ST.byId[g.away_team]; });
     if(orphans.length){
       html+='<div class="form-card"><h3 class="h-sm" style="margin-bottom:6px">Not on a grid</h3>'+
         '<p class="muted" style="font-size:.86rem;margin-bottom:12px">These games reference a team '+
@@ -793,7 +869,7 @@
         'older season.</p>'+
         orphans.map(function(g){
           return '<div class="admin-item"><div></div><div class="meta">'+
-            '<b>'+DSUI.esc(teamLabel(g.away_team))+' at '+DSUI.esc(teamLabel(g.home_team))+'</b>'+
+            '<b>'+DSUI.esc(teamName(g.away_team))+' at '+DSUI.esc(teamName(g.home_team))+'</b>'+
             '<span>'+g.game_date+' &middot; '+g.game_time.slice(0,5)+' &middot; '+(g.league||'?')+' League</span>'+
             '</div><button class="btn btn-outline btn-sm" data-del="'+g.id+'" '+
             'style="color:var(--loss)">Delete</button></div>';
@@ -841,9 +917,9 @@
       if(g.game_date===date){ busy[g.home_team]=1; busy[g.away_team]=1; }
     });
 
-    var opponents=DS.TEAMS.filter(function(t){
+    var opponents=ST.list.filter(function(t){
       return t.league===league && t.id!==teamId && !busy[t.id];
-    }).sort(function(a,b){ return a.name.localeCompare(b.name); });
+    });
 
     if(!opponents.length){
       td.innerHTML='<div class="sg-none">Every other '+league+' League team already plays this week.</div>';
@@ -892,6 +968,8 @@
 
   /* ---------------- results ---------------- */
   function resultsPanel(){
+    /* resultRow names teams through ST, so load it before painting. */
+    if(!ST.loaded){ panel('<p class="muted">Loading teams…</p>'); return ensureTeams().then(resultsPanel); }
     panel('<div class="form-card"><h2 class="h-sm" style="margin-bottom:6px">Log scores</h2>'+
       '<p class="muted" style="font-size:.9rem;margin-bottom:8px">Scores entered here for any '+
       'season or a past one. Standings auto recalculate from these.</p>'+
@@ -912,7 +990,8 @@
   var rWeek='all';
 
   function resultRow(g){
-    var h=DS.byId[g.home_team], a=DS.byId[g.away_team];
+    /* teamName understands copied season ids; DS.byId alone does not. */
+    var h={short:teamName(g.home_team)}, a={short:teamName(g.away_team)};
     var scored = g.home_score!=null && g.away_score!=null;
     var rain   = g.status==='rainout';
     // 0-0 is ambiguous: it could be a real scoreless tie or a washed-out game.

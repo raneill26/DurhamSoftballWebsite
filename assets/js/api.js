@@ -214,6 +214,13 @@
     },
 
     /* ---- organizations ---- */
+    /* The teams actually in a season, from the database. data.js only knows the
+       hardcoded list, which is wrong the moment a season rollover gives teams
+       new ids. Defaults to the live season. */
+    teams: function (season) {
+      return withSeason(season, function (sn) { return rpc('public_teams', { p_season: sn }); });
+    },
+
     listOrgs: function (season) { return rpc('list_organizations', { p_season: season || null }); },
     saveOrg: function (o) {
       return rpc('admin_save_org', { p_token: adminToken(), p_id: o.id, p_name: o.name,
