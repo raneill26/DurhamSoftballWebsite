@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007197">
+<link rel="stylesheet" href="assets/css/site.css?v=t007198">
 </head>
 <body>
 <div data-header=""></div>
@@ -26,10 +26,10 @@
 </main>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007197"></script>
-<script src="assets/js/data.js?v=t007197"></script>
-<script src="assets/js/api.js?v=t007197"></script>
-<script src="assets/js/site.js?v=t007197"></script>
+<script src="assets/js/config.js?v=t007198"></script>
+<script src="assets/js/data.js?v=t007198"></script>
+<script src="assets/js/api.js?v=t007198"></script>
+<script src="assets/js/site.js?v=t007198"></script>
 <script>
 (function(){
   var root=document.getElementById('admin-root');
@@ -902,8 +902,10 @@
     panel(banner+
       '<div class="form-card"><h2 class="h-sm" style="margin-bottom:6px">Generate a full season</h2>'+
       '<p class="muted" style="font-size:.9rem;margin-bottom:16px">Builds a round-robin slate for every '+
-      'team in the live season, You can also manually put in games below for rigging purposes. Any '+
-      'games still marked <em>scheduled</em> will not be affected. Finals and recorded scores left alone.</p>'+
+      'team in the live season. Every team plays every week, nobody gets a bye, and home games are '+
+      'spread evenly. Each league needs an <strong>even</strong> number of teams, or it will refuse '+
+      'rather than sit someone out. Replaces games still marked <em>scheduled</em>; anything with a '+
+      'recorded score or a final is left alone.</p>'+
       '<div class="field-row"><label for="gdate">First game day</label><input type="date" id="gdate"></div>'+
       '<div class="field-row"><label for="gweeks">Weeks</label><input type="text" id="gweeks" value="8"></div>'+
       '<div class="field-row"><label for="gtime">First pitch</label><input type="text" id="gtime" value="09:10"></div>'+
