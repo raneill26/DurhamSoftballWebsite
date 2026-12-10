@@ -28,6 +28,11 @@
 -- lands every team on an identical home count, or within one of it when the
 -- number of weeks is odd.
 --
+-- SLOT ORDER
+-- Each week's fixtures from both leagues are collected first, shuffled, and
+-- only then given times. Writing league by league meant A League always took
+-- the morning and B League always the afternoon.
+--
 -- ODD TEAM COUNTS
 -- With an odd number of teams a bye is unavoidable, so rather than silently
 -- producing one, this refuses and says which league to fix. The check runs
@@ -59,6 +64,13 @@ declare
   -- home games booked so far, keyed by team id. Carried across weeks and
   -- leagues, which is what keeps the home/away split even.
   v_hc    jsonb := '{}'::jsonb;
+  -- one week's fixtures, held back so both leagues can be shuffled together
+  v_wh    text[];    -- home team per fixture
+  v_wa    text[];    -- away team per fixture
+  v_wl    text[];    -- league per fixture
+  v_k     integer;
+  v_j     integer;
+  v_tmp   text;
   rec     record;
 begin
   if not is_admin(p_token) then raise exception 'not signed in' using errcode='28000'; end if;
@@ -87,10 +99,12 @@ begin
 
   for v_week in 0 .. p_weeks - 1 loop
     v_date := p_first_date + (v_week * 7);
-    v_slot := 0;
+    v_wh := '{}'; v_wa := '{}'; v_wl := '{}';
 
-    -- Leagues in order so A League takes the early slots and B follows on,
-    -- rather than the two overlapping on the same diamond.
+    -- Build the whole week first, both leagues, WITHOUT assigning times. The
+    -- old version wrote each league straight out, which handed A League every
+    -- early slot and pushed B League to the end of the day. Times are dealt
+    -- out after the shuffle below.
     for rec in
       select distinct league from teams where season_id = p_season order by league
     loop
@@ -131,14 +145,32 @@ begin
         v_hc := jsonb_set(v_hc, array[v_home],
                           to_jsonb(coalesce((v_hc ->> v_home)::integer, 0) + 1));
 
-        insert into games (season_id, game_date, game_time, home_team, away_team, league)
-        values (p_season, v_date,
-                p_first_time + (v_slot * p_slot_minutes || ' minutes')::interval,
-                v_home, v_away, rec.league);
-
-        v_slot := v_slot + 1;
-        v_made := v_made + 1;
+        v_wh := array_append(v_wh, v_home);
+        v_wa := array_append(v_wa, v_away);
+        v_wl := array_append(v_wl, rec.league);
       end loop;
+    end loop;
+
+    -- Fisher-Yates over the week's fixtures, so A and B League games are
+    -- interleaved through the afternoon instead of block-scheduled.
+    for v_k in reverse array_length(v_wh, 1) .. 2 loop
+      v_j := 1 + floor(random() * v_k)::integer;
+      if v_j <> v_k then
+        v_tmp := v_wh[v_k]; v_wh[v_k] := v_wh[v_j]; v_wh[v_j] := v_tmp;
+        v_tmp := v_wa[v_k]; v_wa[v_k] := v_wa[v_j]; v_wa[v_j] := v_tmp;
+        v_tmp := v_wl[v_k]; v_wl[v_k] := v_wl[v_j]; v_wl[v_j] := v_tmp;
+      end if;
+    end loop;
+
+    -- Deal out the time slots in the shuffled order.
+    v_slot := 0;
+    for v_k in 1 .. array_length(v_wh, 1) loop
+      insert into games (season_id, game_date, game_time, home_team, away_team, league)
+      values (p_season, v_date,
+              p_first_time + (v_slot * p_slot_minutes || ' minutes')::interval,
+              v_wh[v_k], v_wa[v_k], v_wl[v_k]);
+      v_slot := v_slot + 1;
+      v_made := v_made + 1;
     end loop;
   end loop;
 
