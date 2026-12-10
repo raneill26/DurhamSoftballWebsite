@@ -9,6 +9,10 @@
 
   function configured() { return !!(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY); }
 
+  /* Which league this site is. Every season call carries it so the
+     softball and wiffle sites never see each other's seasons. */
+  function sport() { return cfg.SPORT || 'softball'; }
+
   function rpc(fn, args) {
     if (!configured()) return Promise.reject(new Error('NOT_CONFIGURED'));
     return fetch(cfg.SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/rpc/' + fn, {
@@ -44,7 +48,7 @@
   function seasonReady() {
     if (seasonPromise) return seasonPromise;
     if (!configured()) return (seasonPromise = Promise.resolve(liveSeason));
-    seasonPromise = rpc('current_season', {}).then(function (rows) {
+    seasonPromise = rpc('current_season', { p_sport: sport() }).then(function (rows) {
       var row = rows && rows[0];
       if (row && row.id) liveSeason = row.id;
       return liveSeason;
@@ -165,7 +169,7 @@
     },
     deleteChampion: function (id) { return rpc('admin_delete_champion', { p_token: adminToken(), p_id: id }); },
 
-    listSeasons: function () { return rpc('list_seasons', {}); },
+    listSeasons: function () { return rpc('list_seasons', { p_sport: sport() }); },
 
     /* ---- settings ---- */
     getSettings: function () {
@@ -280,7 +284,7 @@
     newSeason: function (o) {
       return rpc('admin_new_season', { p_token: adminToken(), p_id: o.id, p_label: o.label,
         p_starts: o.starts_on || null, p_copy_teams: o.copy_teams !== false,
-        p_make_current: o.make_current !== false });
+        p_make_current: o.make_current !== false, p_sport: sport() });
     },
     setCurrentSeason: function (id) { return rpc('admin_set_current_season', { p_token: adminToken(), p_id: id }); },
 
@@ -294,6 +298,12 @@
       return withSeason(season, function (sn) {
         return rpc('admin_available_orgs', { p_token: adminToken(), p_season: sn });
       });
+    },
+    /* Wiffle teams are colours, not charities, so they are added by name
+       rather than picked from the organizations table. */
+    addTeamByName: function (season, name, league) {
+      return rpc('admin_add_team', { p_token: adminToken(), p_season: season,
+        p_name: name, p_league: league || 'A' });
     },
     addSeasonTeam: function (season, orgId, league) {
       return rpc('admin_add_season_team', { p_token: adminToken(), p_season: season,

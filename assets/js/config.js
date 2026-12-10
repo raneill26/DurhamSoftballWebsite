@@ -24,6 +24,10 @@ window.DS_CONFIG = {
      is marked Live on the admin Seasons tab. This value is used only when that
      lookup fails, so the site still renders something instead of going blank.
      You do not need to edit it when rolling into a new season. */
+  // Which league this site is. Scopes every season lookup, so the two
+  // sites can share one Supabase project without seeing each other.
+  SPORT: 'softball',
+
   CURRENT_SEASON: '2026-summer',
   WAIVER_VERSION: '2026-v2'
 };
