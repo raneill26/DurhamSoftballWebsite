@@ -315,6 +315,12 @@
     removeSeasonTeam: function (teamId, force) {
       return rpc('admin_remove_season_team', { p_token: adminToken(), p_team_id: teamId, p_force: !!force });
     },
+    setTeamLogo: function (teamId, url) {
+      return rpc('admin_set_team_logo', { p_token: adminToken(), p_team_id: teamId, p_url: url || null });
+    },
+    renameTeam: function (teamId, name) {
+      return rpc('admin_rename_team', { p_token: adminToken(), p_team_id: teamId, p_name: name });
+    },
     seasonImpact: function (id) { return rpc('admin_season_impact', { p_token: adminToken(), p_id: id }); },
     /* confirm must equal the season id: the server checks it too. */
     deleteSeason: function (id, confirm) {
