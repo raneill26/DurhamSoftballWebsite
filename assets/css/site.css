@@ -660,3 +660,9 @@ a.gc-team-name:hover{color:var(--clay)}
 .sg-ok:hover{background:var(--clay-dark)}
 .sg-cancel{background:#fff;color:var(--text-mute);border:1px solid var(--line-2)}
 .sg-none{font-size:.7rem;color:var(--text-mute);text-align:center;line-height:1.35;padding:4px 2px}
+
+/* Remove-a-week control, tucked into the sticky week label */
+.sg-wkx{float:right;width:18px;height:18px;padding:0;margin:-1px -2px 0 6px;border:0;
+  background:transparent;color:var(--line-2);font-size:1rem;line-height:1;border-radius:3px}
+.sg-wkx:hover{background:var(--loss-soft);color:var(--loss)}
+.sg-wkx:disabled{opacity:.4}

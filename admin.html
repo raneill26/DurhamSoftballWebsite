@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007196">
+<link rel="stylesheet" href="assets/css/site.css?v=t007197">
 </head>
 <body>
 <div data-header=""></div>
@@ -26,10 +26,10 @@
 </main>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007196"></script>
-<script src="assets/js/data.js?v=t007196"></script>
-<script src="assets/js/api.js?v=t007196"></script>
-<script src="assets/js/site.js?v=t007196"></script>
+<script src="assets/js/config.js?v=t007197"></script>
+<script src="assets/js/data.js?v=t007197"></script>
+<script src="assets/js/api.js?v=t007197"></script>
+<script src="assets/js/site.js?v=t007197"></script>
 <script>
 (function(){
   var root=document.getElementById('admin-root');
@@ -1042,8 +1042,12 @@
             }).join('')+
           '</tr></thead><tbody>'+
           weeks.map(function(dt,i){
-            return '<tr><th class="sgrid-wk">Week '+(i+1)+
-                   '<small>'+DSUI.fmtDate(dt,{month:'short',day:'numeric'})+'</small></th>'+
+            var wkGames=rows.filter(function(r){ return r.game_date===dt; });
+            return '<tr><th class="sgrid-wk">'+
+                   '<button class="sg-wkx" data-week="'+dt+'" title="Remove this week">&times;</button>'+
+                   'Week '+(i+1)+
+                   '<small>'+DSUI.fmtDate(dt,{month:'short',day:'numeric'})+
+                     (wkGames.length?' &middot; '+wkGames.length+'':'')+'</small></th>'+
               teams.map(function(t){
                 var g=cell[dt+'|'+t.id];
                 if(g){
@@ -1098,7 +1102,39 @@
       });
     });
 
-    /* ---- delete ---- */
+    /* ---- delete a whole week ----
+       A week is just a date, so it spans both leagues. Removing it removes
+       every game on that date, in both grids. A week with no games is only a
+       drafting placeholder held in memory, so it goes without ceremony. */
+    host.querySelectorAll('[data-week]').forEach(function(b){
+      b.addEventListener('click',function(){
+        var dt=b.getAttribute('data-week');
+        var mine=rows.filter(function(r){ return r.game_date===dt; });
+        var scored=mine.filter(function(r){ return r.home_score!=null || r.status==='rainout'; });
+
+        if(scored.length){
+          return alert('That week has '+scored.length+' game'+(scored.length===1?'':'s')+
+            ' with a result. Clear those on the Results tab first, so a score is never '+
+            'thrown away by removing a week.');
+        }
+
+        if(mine.length && !confirm('Remove the week of '+dt+' and its '+mine.length+
+            ' scheduled game'+(mine.length===1?'':'s')+'?')) return;
+
+        /* Drop the placeholder either way, or an empty week would reappear. */
+        var at=gExtraWeeks.indexOf(dt);
+        if(at>-1) gExtraWeeks.splice(at,1);
+
+        if(!mine.length) return loadGames();
+
+        b.disabled=true;
+        Promise.all(mine.map(function(g){ return DSAPI.deleteGame(g.id); }))
+          .then(loadGames)
+          .catch(function(e){ alert('Could not remove that week: '+e.message); loadGames(); });
+      });
+    });
+
+    /* ---- delete one game ---- */
     host.querySelectorAll('[data-del]').forEach(function(b){
       b.addEventListener('click',function(){
         if(!confirm('Delete this game?')) return;
