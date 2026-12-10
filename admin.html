@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007193">
+<link rel="stylesheet" href="assets/css/site.css?v=t007194">
 </head>
 <body>
 <div data-header=""></div>
@@ -26,10 +26,10 @@
 </main>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007193"></script>
-<script src="assets/js/data.js?v=t007193"></script>
-<script src="assets/js/api.js?v=t007193"></script>
-<script src="assets/js/site.js?v=t007193"></script>
+<script src="assets/js/config.js?v=t007194"></script>
+<script src="assets/js/data.js?v=t007194"></script>
+<script src="assets/js/api.js?v=t007194"></script>
+<script src="assets/js/site.js?v=t007194"></script>
 <script>
 (function(){
   var root=document.getElementById('admin-root');
@@ -119,8 +119,12 @@
       var out=document.getElementById('up-msg');
       out.innerHTML=msg('warn','Uploading '+list.length+' photo'+(list.length>1?'s':'')+'…');
       Promise.all(list.map(function(f){
-        return DSAPI.uploadPhoto(f).then(function(url){
-          return DSAPI.savePhoto({url:url,caption:f.name.replace(/\.[^.]+$/,''),season_id:null});
+        return Promise.all([DSAPI.uploadPhoto(f), DSAPI.season()]).then(function(both){
+          /* File it under the live season and into the gallery, so a new upload
+             shows up on the Photos page straight away. Both are editable below.
+             Filing as null used to leave every upload "unfiled". */
+          return DSAPI.savePhoto({url:both[0],caption:f.name.replace(/\.[^.]+$/,''),
+            season_id:both[1],placement:'gallery'});
         });
       })).then(function(){ out.innerHTML=msg('ok','Uploaded.'); loadPhotos(); })
         .catch(function(e){ out.innerHTML=msg('err','Upload failed: '+DSUI.esc(e.message)); });
@@ -160,16 +164,17 @@
         var id=row.getAttribute('data-id');
         row.querySelector('[data-save]').addEventListener('click',function(){
           this.textContent='Saving…';
+          var btn=this;
+          /* One call, placement included. The old code saved the row and then
+             set the placement separately, so a failure between the two left
+             the photo with the wrong placement and no warning. */
           DSAPI.savePhoto({id:id,url:row.querySelector('img').src,
             caption:row.querySelector('[data-cap]').value,
             season_id:row.querySelector('[data-season]').value||null,
-            sort_order:parseInt(row.querySelector('[data-sort]').value,10)||0})
-            .then(function(){
-              return DSAPI.setPhotoPlacement(id, row.querySelector('[data-place]').value,
-                                             parseInt(row.querySelector('[data-sort]').value,10)||0);
-            })
-            .then(function(){ row.querySelector('[data-save]').textContent='Saved'; })
-            .catch(function(e){ alert('Could not save: '+e.message); });
+            sort_order:parseInt(row.querySelector('[data-sort]').value,10)||0,
+            placement:row.querySelector('[data-place]').value})
+            .then(function(){ btn.textContent='Saved'; })
+            .catch(function(e){ btn.textContent='Save'; alert('Could not save: '+e.message); });
         });
         row.querySelector('[data-del]').addEventListener('click',function(){
           if(!confirm('Delete this photo?')) return;
@@ -256,7 +261,15 @@
       }).join(''):'<p class="muted">No seasons yet.</p>';
       host.querySelectorAll('[data-cur]').forEach(function(b){
         b.addEventListener('click',function(){
-          DSAPI.setCurrentSeason(b.closest('.admin-item').getAttribute('data-id')).then(loadSeasons);
+          var was=b.textContent;
+          b.disabled=true; b.textContent='Working…';
+          DSAPI.setCurrentSeason(b.closest('.admin-item').getAttribute('data-id'))
+            .then(loadSeasons)
+            /* Without this the button silently did nothing on any error. */
+            .catch(function(e){
+              b.disabled=false; b.textContent=was;
+              alert('Could not make that season live: '+e.message);
+            });
         });
       });
     }).catch(function(e){ host.innerHTML=msg('err',DSUI.esc(e.message)); });
@@ -629,7 +642,12 @@
       '<button class="btn btn-outline" id="nadd">Add game</button>'+
       '<div id="nmsg" style="margin-top:12px"></div></div>'+
 
-      '<h2 class="h-sm" style="margin:28px 0 14px">Current Game Schedule</h2><div id="glist">Loading…</div>');
+      '<h2 class="h-sm" style="margin:28px 0 6px">Current game slate</h2>'+
+      '<p class="muted" style="font-size:.88rem;margin-bottom:14px">One grid per league. Each cell is '+
+      'that team\'s game that week. Press <strong>+</strong> to add one: pick the opponent and the time, '+
+      'and use the Home/Away switch to say which side of the plate they are on. A game fills both '+
+      'teams\' cells, and a team already playing that week is kept out of the opponent list.</p>'+
+      '<div id="glist">Loading…</div>');
 
     document.getElementById('ggen').addEventListener('click',function(){
       var d=document.getElementById('gdate').value;
@@ -656,50 +674,220 @@
     loadGames();
   }
 
-  function gameRow(g){
-    var h=DS.byId[g.home_team], a=DS.byId[g.away_team];
-    return '<div class="admin-item" data-id="'+g.id+'"><div></div>'+
-      '<div class="meta"><b>'+DSUI.esc(a?a.short:g.away_team)+' at '+DSUI.esc(h?h.short:g.home_team)+'</b>'+
-      '<span>'+g.game_date+' · '+g.game_time.slice(0,5)+' · '+(g.league||'')+' League'+
-      (g.status!=='scheduled'?' · '+g.status:'')+
-      (g.home_score!=null?' · '+g.away_score+'-'+g.home_score:'')+'</span></div>'+
-      '<button class="btn btn-outline btn-sm" data-del style="color:var(--loss)">Delete</button></div>';
+  /* ---------------- schedule grid ----------------
+     Weeks down the side, teams across the top, one cell per team per week.
+
+     The thing to keep in mind: a game belongs to TWO teams, so every game
+     occupies two cells. Adding from either side creates one game and both
+     cells fill in. That is also why the opponent dropdown hides teams that
+     already have a game that week: without it you could book a team twice on
+     the same day from the other team's column and never see the clash.       */
+
+  /* Fallback slots only used before any game exists to learn the real ones. */
+  var SLOT_FALLBACK = ['09:10','10:05','11:00','11:55','12:50','13:45','14:40','15:35'];
+
+  /* Dates the owner added that have no games on them yet. Kept in memory: an
+     empty week is a drafting convenience, not something worth storing. */
+  var gExtraWeeks = [];
+
+  function timeSlots(rows){
+    var seen={};
+    rows.forEach(function(r){ if(r.game_time) seen[r.game_time.slice(0,5)]=1; });
+    var list=Object.keys(seen).sort();
+    return list.length ? list : SLOT_FALLBACK;
   }
 
-  var gWeek='all';
+  function teamLabel(id){ var t=DS.byId[id]; return t ? t.short : id; }
 
   function loadGames(){
     var host=document.getElementById('glist'); if(!host) return;
-    DSAPI.listGames().then(function(rows){
-      if(!rows.length){ setHTML('glist','<p class="muted">No games yet.</p>'); return; }
-      var wk=weeksFrom(rows), counts={};
-      rows.forEach(function(r){ counts[r.game_date]=(counts[r.game_date]||0)+1; });
-      if(gWeek!=='all' && !counts[gWeek]) gWeek='all';
-      var shown = gWeek==='all' ? rows : rows.filter(function(r){ return r.game_date===gWeek; });
+    DSAPI.listGames().then(function(rows){ drawGrids(host, rows||[]); })
+      .catch(function(e){ setHTML('glist', msg('err',DSUI.esc(e.message))); });
+  }
 
-      host.innerHTML =
-        '<div class="toolbar" style="margin-bottom:12px">'+weekPicker('gweek-sel',wk,gWeek,counts)+
-          '<span class="spacer"></span><span class="muted" style="font-size:.85rem">'+
-          shown.length+' of '+rows.length+' games</span></div>'+
-        (gWeek==='all'
-          ? wk.dates.map(function(dt){
-              var g=rows.filter(function(r){ return r.game_date===dt; });
-              return '<h3 class="h-sm" style="margin:20px 0 10px">Week '+wk.weekOf(dt)+' &middot; '+
-                     DSUI.fmtDate(dt,{weekday:'long',month:'long',day:'numeric'})+'</h3>'+
-                     g.map(gameRow).join('');
-            }).join('')
-          : shown.map(gameRow).join(''));
+  function drawGrids(host, rows){
+    var dates={};
+    rows.forEach(function(r){ dates[r.game_date]=1; });
+    gExtraWeeks.forEach(function(d){ dates[d]=1; });
+    var weeks=Object.keys(dates).sort();
 
-      var sel=document.getElementById('gweek-sel');
-      if(sel) sel.addEventListener('change',function(){ gWeek=this.value; loadGames(); });
+    /* game lookup by date + team, filled from both sides */
+    var cell={};
+    rows.forEach(function(g){
+      cell[g.game_date+'|'+g.home_team]=g;
+      cell[g.game_date+'|'+g.away_team]=g;
+    });
 
-      host.querySelectorAll('[data-del]').forEach(function(b){
-        b.addEventListener('click',function(){
-          var id=b.closest('.admin-item').getAttribute('data-id');
-          if(confirm('Delete this game?')) DSAPI.deleteGame(id).then(loadGames);
-        });
+    var slots=timeSlots(rows);
+    var leagues={};
+    DS.TEAMS.forEach(function(t){ leagues[t.league]=1; });
+
+    var html=
+      '<div class="toolbar" style="margin-bottom:14px">'+
+        '<input type="date" class="field" id="gw-date" aria-label="Date of the week to add">'+
+        '<button class="btn btn-outline btn-sm" id="gw-add">Add a week</button>'+
+        '<span class="spacer"></span>'+
+        '<span class="muted" style="font-size:.85rem">'+rows.length+' games across '+
+        weeks.length+' week'+(weeks.length===1?'':'s')+'</span>'+
+      '</div>';
+
+    if(!weeks.length){
+      html+='<div class="champ-empty"><p class="muted">No weeks yet. Pick a date above and '+
+            '"Add a week" to start building a slate by hand, or generate a full season.</p></div>';
+      host.innerHTML=html;
+      wireGridChrome(host);
+      return;
+    }
+
+    html+=Object.keys(leagues).sort().map(function(lg){
+      var teams=DS.TEAMS.filter(function(t){ return t.league===lg; })
+                        .sort(function(a,b){ return a.name.localeCompare(b.name); });
+      if(!teams.length) return '';
+
+      return '<div class="table-wrap" style="margin-bottom:26px">'+
+        '<div class="table-head"><h3>'+lg+' League</h3>'+
+          '<span class="spacer"></span>'+
+          '<span class="muted" style="font-size:.82rem">'+teams.length+' teams</span>'+
+        '</div>'+
+        '<div class="table-scroll"><table class="sgrid">'+
+          '<thead><tr><th class="sgrid-corner">Week</th>'+
+            teams.map(function(t){
+              return '<th title="'+DSUI.esc(t.name)+'">'+DSUI.esc(t.short)+'</th>';
+            }).join('')+
+          '</tr></thead><tbody>'+
+          weeks.map(function(dt,i){
+            return '<tr><th class="sgrid-wk">Week '+(i+1)+
+                   '<small>'+DSUI.fmtDate(dt,{month:'short',day:'numeric'})+'</small></th>'+
+              teams.map(function(t){
+                var g=cell[dt+'|'+t.id];
+                if(g){
+                  var home=g.home_team===t.id;
+                  var opp=home?g.away_team:g.home_team;
+                  var locked=g.home_score!=null||g.status==='rainout';
+                  return '<td class="sgrid-cell '+(home?'is-home':'is-away')+'">'+
+                    '<div class="sg-game">'+
+                      '<span class="sg-ha">'+(home?'vs':'at')+'</span>'+
+                      '<span class="sg-opp">'+DSUI.esc(teamLabel(opp))+'</span>'+
+                      '<span class="sg-time">'+g.game_time.slice(0,5)+'</span>'+
+                      (locked
+                        ? '<span class="sg-lock" title="Has a result, delete it from the Results tab">&#9679;</span>'
+                        : '<button class="sg-x" data-del="'+g.id+'" title="Delete this game">&times;</button>')+
+                    '</div></td>';
+                }
+                return '<td class="sgrid-cell is-empty" data-slot="'+dt+'|'+t.id+'|'+lg+'">'+
+                  '<button class="sg-add" title="Add a game for '+DSUI.esc(t.short)+'">+</button></td>';
+              }).join('')+'</tr>';
+          }).join('')+
+        '</tbody></table></div>'+
+      '</div>';
+    }).join('');
+
+    /* Anything the grid cannot show has to be visible somewhere, or deleting a
+       stale game would be impossible. Happens when a game points at a team id
+       that is not in data.js, e.g. after a season rollover renames ids. */
+    var orphans=rows.filter(function(g){ return !DS.byId[g.home_team] || !DS.byId[g.away_team]; });
+    if(orphans.length){
+      html+='<div class="form-card"><h3 class="h-sm" style="margin-bottom:6px">Not on a grid</h3>'+
+        '<p class="muted" style="font-size:.86rem;margin-bottom:12px">These games reference a team '+
+        'that is not in the current team list, so they have no column. Usually left over from an '+
+        'older season.</p>'+
+        orphans.map(function(g){
+          return '<div class="admin-item"><div></div><div class="meta">'+
+            '<b>'+DSUI.esc(teamLabel(g.away_team))+' at '+DSUI.esc(teamLabel(g.home_team))+'</b>'+
+            '<span>'+g.game_date+' &middot; '+g.game_time.slice(0,5)+' &middot; '+(g.league||'?')+' League</span>'+
+            '</div><button class="btn btn-outline btn-sm" data-del="'+g.id+'" '+
+            'style="color:var(--loss)">Delete</button></div>';
+        }).join('')+'</div>';
+    }
+
+    host.innerHTML=html;
+    wireGridChrome(host);
+
+    /* ---- add a game from an empty cell ---- */
+    host.querySelectorAll('.sg-add').forEach(function(btn){
+      btn.addEventListener('click',function(){
+        var td=btn.closest('.sgrid-cell');
+        var parts=td.getAttribute('data-slot').split('|');
+        openCellEditor(td, parts[0], parts[1], parts[2], rows, slots);
       });
-    }).catch(function(e){ setHTML('glist', msg('err',DSUI.esc(e.message))); });
+    });
+
+    /* ---- delete ---- */
+    host.querySelectorAll('[data-del]').forEach(function(b){
+      b.addEventListener('click',function(){
+        if(!confirm('Delete this game?')) return;
+        DSAPI.deleteGame(b.getAttribute('data-del')).then(loadGames)
+          .catch(function(e){ alert('Could not delete: '+e.message); });
+      });
+    });
+  }
+
+  function wireGridChrome(host){
+    var add=host.querySelector('#gw-add');
+    if(add) add.addEventListener('click',function(){
+      var d=host.querySelector('#gw-date').value;
+      if(!d) return alert('Pick a date first.');
+      if(gExtraWeeks.indexOf(d)===-1) gExtraWeeks.push(d);
+      loadGames();
+    });
+  }
+
+  /* Two dropdowns as asked, opponent and time, plus a one-click Home/Away
+     switch. Home and away is the whole point of this site's schedule, so it
+     needs to be explicit rather than assumed from which cell was clicked. */
+  function openCellEditor(td, date, teamId, league, rows, slots){
+    var busy={};
+    rows.forEach(function(g){
+      if(g.game_date===date){ busy[g.home_team]=1; busy[g.away_team]=1; }
+    });
+
+    var opponents=DS.TEAMS.filter(function(t){
+      return t.league===league && t.id!==teamId && !busy[t.id];
+    }).sort(function(a,b){ return a.name.localeCompare(b.name); });
+
+    if(!opponents.length){
+      td.innerHTML='<div class="sg-none">Every other '+league+' League team already plays this week.</div>';
+      return;
+    }
+
+    td.classList.add('is-editing');
+    td.innerHTML=
+      '<div class="sg-edit">'+
+        '<button class="sg-ha-btn" data-ha="home" title="Click to switch">Home</button>'+
+        '<select data-opp aria-label="Opponent">'+
+          opponents.map(function(t){
+            return '<option value="'+t.id+'">'+DSUI.esc(t.short)+'</option>';
+          }).join('')+
+        '</select>'+
+        '<select data-time aria-label="First pitch">'+
+          slots.map(function(s){ return '<option value="'+s+'">'+s+'</option>'; }).join('')+
+        '</select>'+
+        '<div class="sg-edit-btns">'+
+          '<button class="sg-ok" data-ok>Add</button>'+
+          '<button class="sg-cancel" data-cancel>Cancel</button>'+
+        '</div>'+
+      '</div>';
+
+    var ha=td.querySelector('[data-ha]');
+    ha.addEventListener('click',function(){
+      var home=ha.getAttribute('data-ha')==='home';
+      ha.setAttribute('data-ha', home?'away':'home');
+      ha.textContent = home?'Away':'Home';
+    });
+
+    td.querySelector('[data-cancel]').addEventListener('click',loadGames);
+
+    td.querySelector('[data-ok]').addEventListener('click',function(){
+      var opp=td.querySelector('[data-opp]').value;
+      var tm =td.querySelector('[data-time]').value;
+      var home=ha.getAttribute('data-ha')==='home';
+      this.disabled=true; this.textContent='…';
+      DSAPI.saveGame({game_date:date, game_time:tm,
+          home_team: home?teamId:opp,
+          away_team: home?opp:teamId})
+        .then(loadGames)
+        .catch(function(e){ alert('Could not add that game: '+e.message); loadGames(); });
+    });
   }
 
   /* ---------------- results ---------------- */

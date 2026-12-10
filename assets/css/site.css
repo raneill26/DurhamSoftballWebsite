@@ -606,3 +606,57 @@ a.gc-team-name:hover{color:var(--clay)}
 .rain-row{display:flex;align-items:center;gap:8px;margin-top:8px;
   font-size:.82rem;color:var(--text-soft);cursor:pointer;line-height:1.4}
 .rain-row input{width:16px;height:16px;flex-shrink:0;accent-color:var(--clay);margin:0}
+
+/* ==========================================================================
+   Admin schedule grid: weeks down, teams across, one cell per team per week
+   ========================================================================== */
+.sgrid{min-width:900px;border-collapse:separate;border-spacing:0}
+.sgrid thead th{position:sticky;top:0;z-index:2;background:var(--paper);
+  font-family:var(--display);font-size:.72rem;font-weight:700;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--text-mute);padding:9px 6px;text-align:center;
+  border-bottom:1px solid var(--line);white-space:nowrap}
+/* The week label has to stay put while the team columns scroll sideways. */
+.sgrid .sgrid-corner,.sgrid .sgrid-wk{position:sticky;left:0;z-index:3;background:#fff;
+  border-right:1px solid var(--line);min-width:92px;text-align:left;padding-left:12px}
+.sgrid .sgrid-corner{z-index:4;background:var(--paper)}
+.sgrid .sgrid-wk{font-family:var(--display);font-size:.9rem;font-weight:700;
+  text-transform:uppercase;color:var(--text);padding:8px 10px 8px 12px;
+  border-bottom:1px solid var(--line);vertical-align:middle}
+.sgrid .sgrid-wk small{display:block;font-size:.7rem;font-weight:600;color:var(--text-mute);
+  text-transform:none;letter-spacing:0;margin-top:2px}
+.sgrid-cell{border-bottom:1px solid var(--line);border-right:1px solid var(--line);
+  padding:4px;vertical-align:middle;min-width:104px;height:54px}
+.sgrid-cell.is-home{background:var(--gold-soft)}
+.sgrid-cell.is-editing{background:var(--clay-soft);min-width:168px}
+
+.sg-game{display:flex;flex-direction:column;align-items:center;gap:1px;position:relative;padding:3px 2px}
+.sg-ha{font-family:var(--display);font-size:.64rem;font-weight:700;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--text-mute)}
+.is-home .sg-ha{color:var(--gold)}
+.sg-opp{font-family:var(--display);font-size:.86rem;font-weight:700;text-transform:uppercase;
+  line-height:1.1;color:var(--text);text-align:center}
+.sg-time{font-size:.7rem;color:var(--text-mute);font-variant-numeric:tabular-nums}
+.sg-x{position:absolute;top:-2px;right:-1px;width:17px;height:17px;padding:0;border:0;
+  background:transparent;color:var(--line-2);font-size:.95rem;line-height:1;border-radius:3px}
+.sg-x:hover{background:var(--loss-soft);color:var(--loss)}
+.sg-lock{position:absolute;top:1px;right:3px;font-size:.5rem;color:var(--win)}
+
+.sg-add{width:100%;height:42px;border:1px dashed var(--line-2);border-radius:var(--r-sm);
+  background:transparent;color:var(--line-2);font-size:1.1rem;line-height:1;
+  transition:border-color .15s,color .15s,background .15s}
+.sg-add:hover{border-color:var(--clay);color:var(--clay);background:#fff}
+
+.sg-edit{display:flex;flex-direction:column;gap:4px}
+.sg-edit select{width:100%;border:1px solid var(--line-2);border-radius:4px;padding:4px 5px;
+  font-size:.78rem;font-family:var(--body);background:#fff}
+.sg-ha-btn{width:100%;border:1px solid var(--navy);background:var(--navy);color:#fff;
+  border-radius:4px;padding:4px 6px;font-family:var(--display);font-size:.7rem;font-weight:700;
+  letter-spacing:.12em;text-transform:uppercase}
+.sg-ha-btn[data-ha="away"]{background:#fff;color:var(--text-soft);border-color:var(--line-2)}
+.sg-edit-btns{display:flex;gap:4px}
+.sg-ok,.sg-cancel{flex:1;border:0;border-radius:4px;padding:5px 4px;font-family:var(--display);
+  font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.sg-ok{background:var(--clay);color:#fff}
+.sg-ok:hover{background:var(--clay-dark)}
+.sg-cancel{background:#fff;color:var(--text-mute);border:1px solid var(--line-2)}
+.sg-none{font-size:.7rem;color:var(--text-mute);text-align:center;line-height:1.35;padding:4px 2px}

@@ -20,6 +20,10 @@ window.DS_CONFIG = {
   REGISTRATION_FEE_LABEL: 'Season registration',
   DONATE_URL: 'https://paypal.me/plaync',
 
+  /* FALLBACK ONLY. The live season comes from the database: whichever season
+     is marked Live on the admin Seasons tab. This value is used only when that
+     lookup fails, so the site still renders something instead of going blank.
+     You do not need to edit it when rolling into a new season. */
   CURRENT_SEASON: '2026-summer',
   WAIVER_VERSION: '2026-v2'
 };

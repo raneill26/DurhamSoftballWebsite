@@ -30,6 +30,40 @@
     });
   }
 
+  /* ---------------- live season ----------------
+     The database owns which season is live: the Seasons tab sets the flag and
+     current_season() reads it back. config.js is only the fallback for when
+     the database cannot be reached, so the site still renders something.
+
+     Fetched once per page load and memoized. Every call below that needs a
+     season goes through withSeason(), so pages did not have to change: they
+     already handle a promise. */
+  var seasonPromise = null;
+  var liveSeason = cfg.CURRENT_SEASON || null;
+
+  function seasonReady() {
+    if (seasonPromise) return seasonPromise;
+    if (!configured()) return (seasonPromise = Promise.resolve(liveSeason));
+    seasonPromise = rpc('current_season', {}).then(function (rows) {
+      var row = rows && rows[0];
+      if (row && row.id) liveSeason = row.id;
+      return liveSeason;
+    }).catch(function (e) {
+      /* Falling back is deliberate: a season lookup failing should not take
+         the whole site down. Logged so it is diagnosable. */
+      if (global.console) console.warn('Live season lookup failed, using config.js:', e.message);
+      return liveSeason;
+    });
+    return seasonPromise;
+  }
+
+  /* Run fn with the season to use: the explicit one if a caller passed one,
+     otherwise the live one from the database. */
+  function withSeason(season, fn) {
+    if (season) return Promise.resolve(fn(season));
+    return seasonReady().then(fn);
+  }
+
   var KEY = 'ds_team_session';
   function saveSession(s) { try { sessionStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
   function loadSession() {
@@ -62,6 +96,12 @@
 
   global.DSAPI = {
     configured: configured,
+
+    /* The live season, from the database. Resolves to the config.js value only
+       if the lookup fails. seasonNow() is the cached value with no round trip,
+       for code that cannot wait, and is null until seasonReady() resolves. */
+    season: seasonReady,
+    seasonNow: function () { return liveSeason; },
     session: loadSession,
     logout: clearSession,
 
@@ -108,9 +148,12 @@
 
     listPhotos: function (season) { return rpc('list_photos', { p_season: season || null }); },
     savePhoto: function (p) {
+      /* placement travels with the rest of the row so a save cannot half-apply.
+         Omitting it leaves whatever placement the photo already had. */
       return rpc('admin_save_photo', { p_token: adminToken(), p_id: p.id || null, p_url: p.url,
         p_caption: p.caption || null, p_season: p.season_id || null,
-        p_sort: p.sort_order || 0, p_wide: !!p.is_wide });
+        p_sort: p.sort_order || 0, p_wide: !!p.is_wide,
+        p_placement: p.placement || null });
     },
     deletePhoto: function (id) { return rpc('admin_delete_photo', { p_token: adminToken(), p_id: id }); },
 
@@ -138,18 +181,24 @@
 
     /* ---- registration intake ---- */
     registrations: function (season) {
-      return rpc('admin_registrations', { p_token: adminToken(), p_season: season || cfg.CURRENT_SEASON });
+      return withSeason(season, function (sn) {
+        return rpc('admin_registrations', { p_token: adminToken(), p_season: sn });
+      });
     },
     assignTeam: function (playerId, teamId) {
       return rpc('admin_assign_team', { p_token: adminToken(), p_player: playerId, p_team: teamId || '' });
     },
     setPaid: function (playerId, paid, season) {
-      return rpc('admin_set_paid', { p_token: adminToken(), p_player: playerId,
-        p_season: season || cfg.CURRENT_SEASON, p_paid: !!paid });
+      return withSeason(season, function (sn) {
+        return rpc('admin_set_paid', { p_token: adminToken(), p_player: playerId,
+          p_season: sn, p_paid: !!paid });
+      });
     },
     clearPlayers: function (season, confirm) {
-      return rpc('admin_clear_players', { p_token: adminToken(),
-        p_season: season || cfg.CURRENT_SEASON, p_confirm: confirm });
+      return withSeason(season, function (sn) {
+        return rpc('admin_clear_players', { p_token: adminToken(),
+          p_season: sn, p_confirm: confirm });
+      });
     },
 
     updatePlayer: function (p) {
@@ -175,12 +224,16 @@
     deleteOrg: function (id) { return rpc('admin_delete_org', { p_token: adminToken(), p_id: id }); },
 
     /* ---- schedule ---- */
-    listGames: function (season) { return rpc('list_games', { p_season: season || cfg.CURRENT_SEASON }); },
+    listGames: function (season) {
+      return withSeason(season, function (sn) { return rpc('list_games', { p_season: sn }); });
+    },
     saveGame: function (g) {
-      return rpc('admin_save_game', { p_token: adminToken(), p_id: g.id || null,
-        p_season: g.season_id || cfg.CURRENT_SEASON, p_date: g.game_date, p_time: g.game_time,
-        p_home: g.home_team, p_away: g.away_team, p_venue: g.venue || 'Pineywood Park',
-        p_home_score: g.home_score, p_away_score: g.away_score, p_status: g.status || 'scheduled' });
+      return withSeason(g.season_id, function (sn) {
+        return rpc('admin_save_game', { p_token: adminToken(), p_id: g.id || null,
+          p_season: sn, p_date: g.game_date, p_time: g.game_time,
+          p_home: g.home_team, p_away: g.away_team, p_venue: g.venue || 'Pineywood Park',
+          p_home_score: g.home_score, p_away_score: g.away_score, p_status: g.status || 'scheduled' });
+      });
     },
     deleteGame: function (id) { return rpc('admin_delete_game', { p_token: adminToken(), p_id: id }); },
     setScore: function (id, hs, as_, status) {
@@ -188,20 +241,26 @@
         p_home_score: hs, p_away_score: as_, p_status: status || 'final' });
     },
     generateSchedule: function (o) {
-      return rpc('admin_generate_schedule', { p_token: adminToken(),
-        p_season: o.season || cfg.CURRENT_SEASON, p_first_date: o.first_date,
-        p_weeks: o.weeks, p_first_time: o.first_time || '09:10',
-        p_slot_minutes: o.slot_minutes || 55 });
+      return withSeason(o.season, function (sn) {
+        return rpc('admin_generate_schedule', { p_token: adminToken(),
+          p_season: sn, p_first_date: o.first_date,
+          p_weeks: o.weeks, p_first_time: o.first_time || '09:10',
+          p_slot_minutes: o.slot_minutes || 55 });
+      });
     },
 
     /* ---- rosters ---- */
     listPlayers: function (season) {
-      return rpc('admin_list_players', { p_token: adminToken(), p_season: season || cfg.CURRENT_SEASON });
+      return withSeason(season, function (sn) {
+        return rpc('admin_list_players', { p_token: adminToken(), p_season: sn });
+      });
     },
     savePlayer: function (p) {
-      return rpc('admin_save_player', { p_token: adminToken(), p_id: p.id || null,
-        p_season: p.season_id || cfg.CURRENT_SEASON, p_name: p.full_name,
-        p_email: p.email || '', p_team: p.team_id || '' });
+      return withSeason(p.season_id, function (sn) {
+        return rpc('admin_save_player', { p_token: adminToken(), p_id: p.id || null,
+          p_season: sn, p_name: p.full_name,
+          p_email: p.email || '', p_team: p.team_id || '' });
+      });
     },
     deletePlayer: function (id) { return rpc('admin_delete_player', { p_token: adminToken(), p_id: id }); },
 
@@ -244,9 +303,12 @@
     },
 
     registerPlayer: function (data, waiverText) {
-      return sha256Hex(waiverText).then(function (hash) {
+      /* A signup must land in whichever season is live right now, not whichever
+         one config.js was last edited to say. */
+      return Promise.all([sha256Hex(waiverText), seasonReady()]).then(function (both) {
+        var hash = both[0], sn = both[1];
         return rpc('register_player', {
-          p_season: cfg.CURRENT_SEASON,
+          p_season: sn,
           p_full_name: data.fullName, p_email: data.email, p_phone: data.phone || null,
           p_team_id: data.teamId || null,
           p_waiver_version: cfg.WAIVER_VERSION, p_signed_name: data.signedName,
