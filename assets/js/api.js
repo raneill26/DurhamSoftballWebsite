@@ -283,6 +283,33 @@
         p_make_current: o.make_current !== false });
     },
     setCurrentSeason: function (id) { return rpc('admin_set_current_season', { p_token: adminToken(), p_id: id }); },
+
+    /* ---- season roster of teams ---- */
+    seasonTeams: function (season) {
+      return withSeason(season, function (sn) {
+        return rpc('admin_season_teams', { p_token: adminToken(), p_season: sn });
+      });
+    },
+    availableOrgs: function (season) {
+      return withSeason(season, function (sn) {
+        return rpc('admin_available_orgs', { p_token: adminToken(), p_season: sn });
+      });
+    },
+    addSeasonTeam: function (season, orgId, league) {
+      return rpc('admin_add_season_team', { p_token: adminToken(), p_season: season,
+        p_org_id: orgId, p_league: league });
+    },
+    setTeamLeague: function (teamId, league) {
+      return rpc('admin_set_team_league', { p_token: adminToken(), p_team_id: teamId, p_league: league });
+    },
+    removeSeasonTeam: function (teamId, force) {
+      return rpc('admin_remove_season_team', { p_token: adminToken(), p_team_id: teamId, p_force: !!force });
+    },
+    seasonImpact: function (id) { return rpc('admin_season_impact', { p_token: adminToken(), p_id: id }); },
+    /* confirm must equal the season id: the server checks it too. */
+    deleteSeason: function (id, confirm) {
+      return rpc('admin_delete_season', { p_token: adminToken(), p_id: id, p_confirm: confirm });
+    },
     setTeamPasscode: function (teamId, code) {
       return rpc('admin_set_team_passcode', { p_token: adminToken(), p_team_id: teamId, p_passcode: code });
     },

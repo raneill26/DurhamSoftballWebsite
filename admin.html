@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007195">
+<link rel="stylesheet" href="assets/css/site.css?v=t007196">
 </head>
 <body>
 <div data-header=""></div>
@@ -26,10 +26,10 @@
 </main>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007195"></script>
-<script src="assets/js/data.js?v=t007195"></script>
-<script src="assets/js/api.js?v=t007195"></script>
-<script src="assets/js/site.js?v=t007195"></script>
+<script src="assets/js/config.js?v=t007196"></script>
+<script src="assets/js/data.js?v=t007196"></script>
+<script src="assets/js/api.js?v=t007196"></script>
+<script src="assets/js/site.js?v=t007196"></script>
 <script>
 (function(){
   var root=document.getElementById('admin-root');
@@ -251,19 +251,33 @@
     loadSeasons();
   }
   function loadSeasons(){
-    var host=document.getElementById('slist'); if(!host) return;
-    DSAPI.listSeasons().then(function(rows){
+    var host=document.getElementById('slist'); if(!host) return Promise.resolve();
+    return DSAPI.listSeasons().then(function(rows){
       host.innerHTML=rows.length?rows.map(function(s){
+        /* A season with no teams cannot be scheduled, so say so here rather
+           than letting the Schedule tab render nothing and look broken. */
+        var bare = !s.team_count;
         return '<div class="admin-item" data-id="'+DSUI.esc(s.id)+'"><div></div>'+
-          '<div class="meta"><b>'+DSUI.esc(s.label)+(s.is_current?' <span class="pill pill-gold">Live</span>':'')+'</b>'+
-          '<span>'+DSUI.esc(s.id)+' · '+s.team_count+' teams'+(s.starts_on?' · opens '+s.starts_on:'')+'</span></div>'+
-          (s.is_current?'<div></div>':'<button class="btn btn-outline btn-sm" data-cur>Make live</button>')+'</div>';
+          '<div class="meta"><b>'+DSUI.esc(s.label)+
+            (s.is_current?' <span class="pill pill-gold">Live</span>':'')+
+            (bare?' <span class="pill pill-clay">No teams</span>':'')+'</b>'+
+          '<span>'+DSUI.esc(s.id)+' &middot; '+s.team_count+' teams'+
+            (s.starts_on?' &middot; opens '+s.starts_on:'')+'</span></div>'+
+          '<div style="display:flex;flex-direction:column;gap:6px">'+
+            '<button class="btn btn-outline btn-sm" data-teams>Teams</button>'+
+            (s.is_current?'':'<button class="btn btn-outline btn-sm" data-cur>Make live</button>')+
+            (s.is_current?'':'<button class="btn btn-outline btn-sm" data-delseason style="color:var(--loss)">Delete</button>')+
+          '</div></div>'+
+          '<div data-panel="'+DSUI.esc(s.id)+'" class="hide" style="margin:-4px 0 16px"></div>';
       }).join(''):'<p class="muted">No seasons yet.</p>';
+
       host.querySelectorAll('[data-cur]').forEach(function(b){
         b.addEventListener('click',function(){
           var was=b.textContent;
           b.disabled=true; b.textContent='Working…';
           DSAPI.setCurrentSeason(b.closest('.admin-item').getAttribute('data-id'))
+            /* The live season changed, so the cached team list is stale. */
+            .then(function(){ ST.loaded=false; return ensureTeams(true); })
             .then(loadSeasons)
             /* Without this the button silently did nothing on any error. */
             .catch(function(e){
@@ -272,8 +286,192 @@
             });
         });
       });
+
+      host.querySelectorAll('[data-teams]').forEach(function(b){
+        b.addEventListener('click',function(){
+          var id=b.closest('.admin-item').getAttribute('data-id');
+          var slot=host.querySelector('[data-panel="'+id+'"]');
+          if(!slot.classList.contains('hide')){ slot.classList.add('hide'); slot.innerHTML=''; return; }
+          slot.classList.remove('hide');
+          slot.innerHTML='<p class="muted">Loading teams…</p>';
+          drawSeasonTeams(slot, id);
+        });
+      });
+
+      host.querySelectorAll('[data-delseason]').forEach(function(b){
+        b.addEventListener('click',function(){
+          var id=b.closest('.admin-item').getAttribute('data-id');
+          var slot=host.querySelector('[data-panel="'+id+'"]');
+          slot.classList.remove('hide');
+          slot.innerHTML='<p class="muted">Checking what that would remove…</p>';
+          drawSeasonDelete(slot, id);
+        });
+      });
     }).catch(function(e){ host.innerHTML=msg('err',DSUI.esc(e.message)); });
   }
+
+  /* ---------------- teams in a season ----------------
+     Teams come from the organizations table, so the Partners tab stays the one
+     place a charity is defined. Adding one here just fields a team for them in
+     this season.                                                             */
+  function drawSeasonTeams(slot, season){
+    Promise.all([DSAPI.seasonTeams(season), DSAPI.availableOrgs(season)])
+      .then(function(both){
+        var teams=both[0]||[], orgs=both[1]||[];
+
+        var add = orgs.length
+          ? '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+
+              '<select class="field" data-org style="flex:1;min-width:220px">'+
+                orgs.map(function(o){
+                  var tag={active:'',inactive:' (no team lately)',former:' (past partner)'}[o.status]||'';
+                  return '<option value="'+DSUI.esc(o.id)+'">'+DSUI.esc(o.name)+tag+'</option>';
+                }).join('')+
+              '</select>'+
+              '<select class="field" data-lg style="width:120px">'+
+                '<option value="A">A League</option><option value="B">B League</option>'+
+              '</select>'+
+              '<button class="btn btn-primary btn-sm" data-add>Add team</button>'+
+            '</div>'
+          : '<p class="muted" style="font-size:.9rem">Every organization in the database already '+
+            'fields a team this season. Add new charities on the Partners tab.</p>';
+
+        slot.innerHTML=
+          '<div class="form-card">'+
+            '<h3 class="h-sm" style="margin-bottom:6px">Teams in '+DSUI.esc(season)+'</h3>'+
+            '<p class="muted" style="font-size:.86rem;margin-bottom:14px">'+teams.length+
+              ' team'+(teams.length===1?'':'s')+'. A season needs teams before anything can be '+
+              'scheduled.</p>'+
+            add+
+            '<div data-tlist style="margin-top:16px">'+
+              (teams.length?teams.map(function(t){
+                return '<div class="admin-item" data-team="'+DSUI.esc(t.id)+'"><div></div>'+
+                  '<div class="meta"><b>'+DSUI.esc(t.name)+'</b>'+
+                  '<span>'+DSUI.esc(t.id)+' &middot; '+t.game_count+' games &middot; '+
+                    t.player_count+' players'+(t.has_login?' &middot; passcode set':'')+'</span></div>'+
+                  '<div style="display:flex;gap:6px;align-items:center">'+
+                    '<select class="field" data-setlg style="width:92px;padding:6px 8px;font-size:.85rem">'+
+                      '<option value="A"'+(t.league==='A'?' selected':'')+'>A</option>'+
+                      '<option value="B"'+(t.league==='B'?' selected':'')+'>B</option>'+
+                    '</select>'+
+                    '<button class="btn btn-outline btn-sm" data-rm style="color:var(--loss)">Remove</button>'+
+                  '</div></div>';
+              }).join(''):'<p class="muted">No teams in this season yet.</p>')+
+            '</div>'+
+            '<div data-tmsg style="margin-top:12px"></div>'+
+          '</div>';
+
+        var msgBox=slot.querySelector('[data-tmsg]');
+
+        /* loadSeasons() replaces the whole list, so the slot we were given is
+           detached afterwards. Re-find it before redrawing, or the update
+           lands on an element no longer in the page. */
+        function refresh(){
+          ST.loaded=false;
+          return loadSeasons().then(function(){
+            var fresh=document.querySelector('[data-panel="'+season+'"]');
+            if(!fresh) return;
+            fresh.classList.remove('hide');
+            drawSeasonTeams(fresh, season);
+          });
+        }
+
+        var addBtn=slot.querySelector('[data-add]');
+        if(addBtn) addBtn.addEventListener('click',function(){
+          addBtn.disabled=true; addBtn.textContent='Adding…';
+          DSAPI.addSeasonTeam(season, slot.querySelector('[data-org]').value,
+                              slot.querySelector('[data-lg]').value)
+            .then(refresh)
+            .catch(function(e){
+              addBtn.disabled=false; addBtn.textContent='Add team';
+              msgBox.innerHTML=msg('err',DSUI.esc(e.message));
+            });
+        });
+
+        slot.querySelectorAll('[data-setlg]').forEach(function(sel){
+          sel.addEventListener('change',function(){
+            var id=sel.closest('[data-team]').getAttribute('data-team');
+            DSAPI.setTeamLeague(id, sel.value)
+              .then(function(){ msgBox.innerHTML=msg('ok','Moved to '+sel.value+' League.'); ST.loaded=false; })
+              .catch(function(e){ msgBox.innerHTML=msg('err',DSUI.esc(e.message)); });
+          });
+        });
+
+        slot.querySelectorAll('[data-rm]').forEach(function(b){
+          b.addEventListener('click',function(){
+            var row=b.closest('[data-team]');
+            var id=row.getAttribute('data-team');
+            var games=parseInt((row.textContent.match(/(\d+) games/)||[0,0])[1],10);
+            var warn = games
+              ? 'Remove this team and delete its '+games+' scheduled games?'
+              : 'Remove this team from the season?';
+            if(!confirm(warn)) return;
+            DSAPI.removeSeasonTeam(id, games>0)
+              .then(refresh)
+              .catch(function(e){ msgBox.innerHTML=msg('err',DSUI.esc(e.message)); });
+          });
+        });
+      })
+      .catch(function(e){
+        slot.innerHTML=msg('err','Could not load the season teams: '+DSUI.esc(e.message)+
+          '. If this says the function does not exist, run <code>supabase/season_teams.sql</code>.');
+      });
+  }
+
+  /* ---------------- delete a season ----------------
+     The cascade reaches a long way, so the owner sees the real counts before
+     typing the season id to confirm. The server checks the typed id too.     */
+  function drawSeasonDelete(slot, season){
+    DSAPI.seasonImpact(season).then(function(rows){
+      var i=(rows&&rows[0])||{};
+      slot.innerHTML=
+        '<div class="form-card" style="border-color:#E8C9C5">'+
+          '<h3 class="h-sm" style="margin-bottom:8px">Delete '+DSUI.esc(season)+'</h3>'+
+          '<p class="muted" style="font-size:.88rem;margin-bottom:12px">This permanently removes:</p>'+
+          '<div class="stat-strip" style="margin-bottom:14px">'+
+            '<div class="stat"><b>'+(i.teams||0)+'</b><span>Teams</span></div>'+
+            '<div class="stat"><b>'+(i.games||0)+'</b><span>Games</span></div>'+
+            '<div class="stat"><b>'+(i.played||0)+'</b><span>With scores</span></div>'+
+            '<div class="stat"><b>'+(i.players||0)+'</b><span>Players</span></div>'+
+            '<div class="stat"><b>'+(i.waivers||0)+'</b><span>Waivers</span></div>'+
+          '</div>'+
+          (i.played ? msg('warn','<strong>'+i.played+' games have recorded scores.</strong> '+
+            'Deleting the season destroys those results and anything computed from them.') : '')+
+          '<p class="muted" style="font-size:.86rem;margin-bottom:12px">Photos and champions survive: '+
+            'they keep the picture and the honour, just without a season attached.</p>'+
+          '<div class="field-row"><label>Type <code>'+DSUI.esc(season)+'</code> to confirm</label>'+
+            '<input type="text" data-conf autocomplete="off"></div>'+
+          '<div style="display:flex;gap:8px">'+
+            '<button class="btn btn-outline btn-sm" data-delgo style="color:var(--loss)">Delete season</button>'+
+            '<button class="btn btn-outline btn-sm" data-delno>Cancel</button>'+
+          '</div>'+
+          '<div data-delmsg style="margin-top:12px"></div>'+
+        '</div>';
+
+      slot.querySelector('[data-delno]').addEventListener('click',function(){
+        slot.classList.add('hide'); slot.innerHTML='';
+      });
+      slot.querySelector('[data-delgo]').addEventListener('click',function(){
+        var typed=slot.querySelector('[data-conf]').value.trim();
+        if(typed!==season){
+          return setHTML2(slot,'[data-delmsg]', msg('err','That does not match the season id.'));
+        }
+        var b=this; b.disabled=true; b.textContent='Deleting…';
+        DSAPI.deleteSeason(season, typed)
+          .then(function(){ ST.loaded=false; loadSeasons(); })
+          .catch(function(e){
+            b.disabled=false; b.textContent='Delete season';
+            setHTML2(slot,'[data-delmsg]', msg('err',DSUI.esc(e.message)));
+          });
+      });
+    }).catch(function(e){
+      slot.innerHTML=msg('err','Could not check that season: '+DSUI.esc(e.message)+
+        '. If this says the function does not exist, run <code>supabase/season_teams.sql</code>.');
+    });
+  }
+
+  /* setHTML targets an id; these panels are built per season, so they need a
+     scoped version. */
+  function setHTML2(root, sel, html){ var el=root.querySelector(sel); if(el) el.innerHTML=html; }
 
   /* ---------------- team passcodes ---------------- */
   function passPanel(){
@@ -811,6 +1009,18 @@
     if(!weeks.length){
       html+='<div class="champ-empty"><p class="muted">No weeks yet. Pick a date above and '+
             '"Add a week" to start building a slate by hand, or generate a full season.</p></div>';
+      host.innerHTML=html;
+      wireGridChrome(host);
+      return;
+    }
+
+    /* Weeks but no teams rendered nothing at all, which looked like a broken
+       page. Say what is actually wrong and where to fix it. */
+    if(!ST.list.length){
+      html+='<div class="champ-empty"><p class="muted"><strong>No teams in the live season'+
+        (ST.season?' ('+DSUI.esc(ST.season)+')':'')+', so there is nothing to draw a grid for.</strong><br>'+
+        'Open the <strong>Seasons</strong> tab, press <strong>Teams</strong> on this season, and add '+
+        'the charities that are fielding a team.</p></div>';
       host.innerHTML=html;
       wireGridChrome(host);
       return;
