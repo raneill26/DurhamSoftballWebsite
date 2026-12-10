@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007198">
+<link rel="stylesheet" href="assets/css/site.css?v=t007199">
 </head>
 <body>
 <div data-header=""></div>
@@ -26,10 +26,10 @@
 </main>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007198"></script>
-<script src="assets/js/data.js?v=t007198"></script>
-<script src="assets/js/api.js?v=t007198"></script>
-<script src="assets/js/site.js?v=t007198"></script>
+<script src="assets/js/config.js?v=t007199"></script>
+<script src="assets/js/data.js?v=t007199"></script>
+<script src="assets/js/api.js?v=t007199"></script>
+<script src="assets/js/site.js?v=t007199"></script>
 <script>
 (function(){
   var root=document.getElementById('admin-root');
@@ -104,8 +104,9 @@
       '<div id="up-msg" style="margin-top:14px"></div>'+
       '<p class="muted" style="font-size:.85rem;margin-top:14px">'+
         '<strong>Placement</strong> is where a photo is shown: <em>gallery</em> on the Photos page, '+
-        '<em>home</em> in the homepage strip, <em>hero</em> as a page banner, <em>champions</em> on the '+
-        'Champions page. <strong>Sort</strong> orders them, lowest first.</p></div>'+
+        '<em>home</em> in the strip on the homepage, <em>hero</em> as the big banner behind a page '+
+        'header. Champion photos are not set here, they go on the Champions tab with the season and '+
+        'winning team. <strong>Sort</strong> orders them, lowest first.</p></div>'+
       '<h2 class="h-sm" style="margin:28px 0 14px">Photo library</h2><div id="plist">Loading…</div>');
 
     var dz=document.getElementById('dz'), input=document.getElementById('file');
@@ -146,7 +147,7 @@
               'style="width:100%;margin-top:6px;border:1px solid var(--line);border-radius:4px;padding:7px 9px;font-size:.85rem">'+
             '<div style="display:flex;gap:6px;margin-top:6px">'+
               '<select data-place style="flex:1;border:1px solid var(--line);border-radius:4px;padding:7px 9px;font-size:.85rem">'+
-                ['gallery','home','hero','champions'].map(function(pl){
+                ['gallery','home','hero'].map(function(pl){
                   return '<option value="'+pl+'"'+((p.placement||'gallery')===pl?' selected':'')+'>'+pl+'</option>';
                 }).join('')+
               '</select>'+

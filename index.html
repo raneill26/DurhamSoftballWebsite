@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007198">
+<link rel="stylesheet" href="assets/css/site.css?v=t007199">
 <title>Durham Softball | Play Ball Y'all!</title>
 <meta name="description" content="Durham Softball funds twenty local non-profits through a co-ed adult softball league in Durham, NC. Over $70,000 raised since 2018.">
 </head>
@@ -160,10 +160,10 @@
 </section>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007198"></script>
-<script src="assets/js/data.js?v=t007198"></script>
-<script src="assets/js/api.js?v=t007198"></script>
-<script src="assets/js/site.js?v=t007198"></script>
+<script src="assets/js/config.js?v=t007199"></script>
+<script src="assets/js/data.js?v=t007199"></script>
+<script src="assets/js/api.js?v=t007199"></script>
+<script src="assets/js/site.js?v=t007199"></script>
 <script>
 (function(){
   document.getElementById('hero-bg').src = DS.HERO_PHOTO;
@@ -229,7 +229,9 @@
   start();
 
   DSUI.mountXFeed(document.getElementById('x-feed'));
-  document.getElementById('home-photos').innerHTML = DSUI.photoBand(DS.PHOTOS.slice(1,5));
+  /* Fallback only. site.js replaces this with the photos placed as "home"
+     in the admin, once that lookup resolves. */
+  document.getElementById('home-photos').innerHTML = DSUI.photoBand(DS.PHOTOS.slice(0,4));
 
   function drawStandingsPreview(){
     var host=document.getElementById('standings-preview');

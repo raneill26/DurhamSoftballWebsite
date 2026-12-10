@@ -131,9 +131,10 @@
   var PLAYOFF_CUT = { A: 8, B: 2 };
 
   /* ---------- Photos (from the league's own library) ---------- */
-  var PHOTOS = [
-    { src:CDN2+'2025-Spring-Softball-Champs.jpg', caption:'Spring 2025 champions', season:'2025-spring', wide:true },
-  ];
+  /* Empty on purpose. The photo library lives in the database now: upload on
+     the admin Photos tab and set a placement. These are only a fallback for
+     when the database cannot be reached. */
+  var PHOTOS = [];
 
   /* Photo seasons. Season tags above are inferred from the league's own file
      names and upload dates, so a few may need correcting. Add new seasons here
@@ -147,11 +148,10 @@
   /* ---------- Champions ----------
      Only seasons we have a confirmed photo for are listed. Add past champions
      here as their check photos turn up: each needs season, team, and photo. */
-  var CHAMPIONS = [
-    { season:'Spring 2025', league:'', team:'', teamId:null,
-      photo:CDN2+'2025-Spring-Softball-Champs.jpg',
-      caption:'Spring 2025 champions' }
-  ];
+  /* Empty on purpose. Champions are recorded on the admin Champions tab, which
+     stores the season, the winning team and the check photo. Past seasons get
+     added there as their photos turn up. */
+  var CHAMPIONS = [];
 
   /* ---------- Season archive ----------
      2026 Summer is live in this site. Earlier seasons still live on the

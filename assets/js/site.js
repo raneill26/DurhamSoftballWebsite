@@ -302,7 +302,61 @@
     }).join('');
   }
 
-  function init(){ renderHeader(); renderFooter(); }
+  /* ---------- Photo placements ----------
+     The admin offers gallery / home / hero, but only gallery was ever read by
+     a page, so moving a photo to home or hero did nothing. This applies the
+     other two on every page that has somewhere to put them.
+
+     Built-in images stay as the fallback: an empty placement or a failed
+     lookup leaves the page exactly as it ships. */
+  function applyPhotoPlacements(){
+    if(!global.DSAPI || !DSAPI.configured || !DSAPI.configured()) return;
+
+    /* hero: the big image behind the homepage hero and every page banner. */
+    var heroEls = document.querySelectorAll('.hero-bg, .page-head-bg');
+    if(heroEls.length){
+      DSAPI.photosByPlacement('hero').then(function(rows){
+        if(!rows || !rows.length) return;
+        /* With several hero photos, pick one from the page name so different
+           pages show different banners instead of all repeating the first. */
+        var key=location.pathname.split('/').pop()||'index';
+        var h=0; for(var i=0;i<key.length;i++) h=(h*31+key.charCodeAt(i))>>>0;
+        var pick=rows[h % rows.length];
+        heroEls.forEach(function(el){
+          el.src=pick.url;
+          if(pick.caption) el.alt=pick.caption;
+        });
+      }).catch(function(e){
+        if(global.console) console.warn('Hero photos did not load:', e.message);
+      });
+    }
+
+    /* home: the strip on the homepage. */
+    var band=document.getElementById('home-photos');
+    if(band){
+      DSAPI.photosByPlacement('home').then(function(rows){
+        var section=band.closest('div');
+        if(!rows || !rows.length){
+          /* Nothing placed yet. Leave whatever the page rendered, and if that
+             is empty too, say so rather than showing a blank gap. */
+          if(!band.innerHTML.trim()){
+            band.innerHTML='<p class="muted" style="font-size:.88rem;grid-column:1/-1">'+
+              'No photos set to show here yet. Upload one in the admin and set '+
+              'its placement to <strong>home</strong>.</p>';
+          }
+          return;
+        }
+        band.innerHTML=photoBand(rows.slice(0,4).map(function(r){
+          return { src:r.url, caption:r.caption||'', wide:r.is_wide };
+        }),{allowWide:true});
+        if(section) section.style.display='';
+      }).catch(function(e){
+        if(global.console) console.warn('Home photos did not load:', e.message);
+      });
+    }
+  }
+
+  function init(){ renderHeader(); renderFooter(); applyPhotoPlacements(); }
 
   global.DSUI={esc:esc,fmtDate:fmtDate,pct:pct,qs:qs,ICONS:ICONS,gameCard:gameCard,
     standingsTable:standingsTable,sortRows:sortRows,mountXFeed:mountXFeed,photoBand:photoBand,init:init};
