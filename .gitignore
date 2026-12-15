@@ -2,3 +2,11 @@
 node_modules/
 *.log
 .netlify/
+
+# Never publish operational SQL or real credentials. GitHub Pages serves the
+# repository root, so anything tracked here is a public URL.
+supabase/set_passcodes.sql
+supabase/*.local.sql
+*.local.sql
+PENTEST*.md
+*-PENTEST-*.md
