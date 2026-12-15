@@ -352,20 +352,29 @@
       });
     },
 
-    registerPlayer: function (data, waiverText) {
-      /* A signup must land in whichever season is live right now, not whichever
-         one config.js was last edited to say. */
-      return Promise.all([sha256Hex(waiverText), seasonReady()]).then(function (both) {
-        var hash = both[0], sn = both[1];
-        return rpc('register_player', {
-          p_season: sn,
-          p_full_name: data.fullName, p_email: data.email, p_phone: data.phone || null,
-          p_team_id: data.teamId || null,
-          p_waiver_version: cfg.WAIVER_VERSION, p_signed_name: data.signedName,
-          p_agreed_hash: hash, p_user_agent: navigator.userAgent,
-          p_signature_image: data.signatureImage || null,
-          p_shirt_size: data.shirtSize || null
-        });
+    /* The waiver the server considers active, with its own hash. The page must
+       render exactly this, because the server hashes its own copy of the text
+       and stores that as the evidence. */
+    waiver: function () {
+      return rpc('public_waiver', { p_sport: sport() }).then(function (rows) {
+        return (rows && rows[0]) || null;
+      });
+    },
+
+    registerPlayer: function (data) {
+      /* Deliberately NOT sent any more: the season, the waiver version, the
+         text hash and the user agent. The server decides all four. A browser
+         that supplies its own evidence is a browser that can forge it. */
+      return rpc('register_player', {
+        p_sport: sport(),
+        p_full_name: data.fullName,
+        p_email: data.email,
+        p_phone: data.phone || null,
+        p_team_id: data.teamId || null,
+        p_signed_name: data.signedName,
+        p_consents: data.consents || 0,
+        p_signature_image: data.signatureImage || null,
+        p_shirt_size: data.shirtSize || null
       });
     }
   };

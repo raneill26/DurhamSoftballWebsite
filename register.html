@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007203">
+<link rel="stylesheet" href="assets/css/site.css?v=t007204">
 </head>
 <body>
 <div data-header="register.html"></div>
@@ -133,24 +133,44 @@
 </main>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007203"></script>
-<script src="assets/js/data.js?v=t007203"></script>
-<script src="assets/js/api.js?v=t007203"></script>
-<script src="assets/js/site.js?v=t007203"></script>
-<script src="assets/js/waiver.js?v=t007203"></script>
+<script src="assets/js/config.js?v=t007204"></script>
+<script src="assets/js/data.js?v=t007204"></script>
+<script src="assets/js/api.js?v=t007204"></script>
+<script src="assets/js/site.js?v=t007204"></script>
+<script src="assets/js/waiver.js?v=t007204"></script>
 <script>
 (function(){
   var form=document.getElementById('reg-form');
   var msg=document.getElementById('msg');
   var box=document.getElementById('waiver-text');
-  box.innerHTML = DS_WAIVER.html;
 
-  // one required checkbox per clause, mirroring the league's own form
-  document.getElementById('clause-checks').innerHTML = DS_WAIVER.clauses.map(function(c,i){
-    return '<div class="check-row">'+
-      '<input type="checkbox" id="c'+i+'" data-clause required>'+
-      '<label for="c'+i+'">I have read and agree to statement '+(i+1)+'.</label></div>';
-  }).join('');
+  /* The server holds the canonical waiver and hashes its own copy as the
+     evidence, so the page must render exactly what the server returns.
+     DS_WAIVER is only the offline fallback now. */
+  function drawWaiver(w){
+    var intro   = w ? w.intro   : DS_WAIVER.intro;
+    var clauses = w ? w.clauses : DS_WAIVER.clauses;
+
+    box.innerHTML = '<p><strong>'+DSUI.esc(intro)+'</strong></p>'+
+      clauses.map(function(c,i){
+        return '<p><span class="clause-n">'+(i+1)+'.</span> '+DSUI.esc(c)+'</p>';
+      }).join('');
+
+    // one required checkbox per clause, mirroring the league's own form
+    document.getElementById('clause-checks').innerHTML = clauses.map(function(c,i){
+      return '<div class="check-row">'+
+        '<input type="checkbox" id="c'+i+'" data-clause required>'+
+        '<label for="c'+i+'">I have read and agree to statement '+(i+1)+'.</label></div>';
+    }).join('');
+  }
+
+  drawWaiver(null);                       // render immediately from the fallback
+  if(DSAPI.configured() && DSAPI.waiver){
+    DSAPI.waiver().then(function(w){ if(w) drawWaiver(w); })
+      .catch(function(e){
+        if(window.console) console.warn('Waiver lookup failed, using bundled text:', e.message);
+      });
+  }
 
   // team dropdown from the live 2026 roster
   var teamSel=document.getElementById('teamId');
@@ -334,11 +354,28 @@
 
   if(!DSAPI.configured()){ setTimeout(function(){ finish(false); },400); return; }
 
-    DSAPI.registerPlayer(data, DS_WAIVER.text)
+    /* Count the boxes actually ticked, not how many exist. The server checks
+       this against the number of clauses in the active waiver. */
+    data.consents = [].slice.call(document.querySelectorAll('[data-clause]'))
+                      .filter(function(c){ return c.checked; }).length;
+
+    DSAPI.registerPlayer(data)
       .then(function(){ finish(true); })
       .catch(function(err){
         btn.disabled=false; btn.textContent='Sign waiver and continue';
-        show('err','Could not save your registration: '+DSUI.esc(err.message));
+        var m = (err && err.message) || '';
+        /* Registration is insert-only now, so a second attempt on the same
+           address is refused rather than overwriting the first one. Say that
+           in plain words instead of showing the database message. */
+        if(/already registered/i.test(m)){
+          show('warn','<strong>That email is already signed up for this season.</strong> '+
+            'If something needs changing, or you think this is a mistake, email '+
+            '<a href="mailto:playncinc@gmail.com">playncinc@gmail.com</a> and we will sort it out.');
+        } else if(/registration is closed|no season is open/i.test(m)){
+          show('warn','<strong>Sign-ups are not open right now.</strong> We will announce when they are.');
+        } else {
+          show('err','Could not save your registration: '+DSUI.esc(m));
+        }
       });
   });
 })();
