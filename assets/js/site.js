@@ -6,6 +6,28 @@
   var DS = global.DS;
 
   function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+
+  /* ---------- Safe attribute values ----------
+     Values from the database end up inside HTML attributes built by string
+     concatenation. A logo url of  x" onerror="..."  used to break out of the
+     attribute and run as script on this origin, where it could read an admin
+     or captain token from sessionStorage.
+
+     safeUrl() allowlists schemes: https, same-origin relative paths, and
+     data: images. Everything else, javascript: above all, becomes ''.
+     attr() escapes whatever is left. Use both on every interpolated URL. */
+  function safeUrl(u){
+    var s = String(u == null ? '' : u).trim();
+    if (!s) return '';
+    if (/^https:\/\//i.test(s)) return s;                    // normal case
+    if (/^data:image\/(png|jpe?g|gif|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+    if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(s)) return '';       // any other scheme
+    if (/^\/\//.test(s)) return '';                           // protocol-relative
+    return s;                                                 // relative path
+  }
+
+  function attr(v){ return esc(v == null ? '' : v); }
+  function srcAttr(u){ return esc(safeUrl(u)); }
   function fmtDate(iso,opts){return new Date(iso+'T12:00:00').toLocaleDateString('en-US',opts||{weekday:'long',month:'long',day:'numeric',year:'numeric'});}
   function pct(n){return n.toFixed(3).replace(/^0/,'');}
   function qs(k){var m=new RegExp('[?&]'+k+'=([^&]*)').exec(location.search);return m?decodeURIComponent(m[1]):null;}
@@ -44,24 +66,24 @@
     var desk=NAV.map(function(n){
       if(n.children){
         var kids=n.children.map(function(c){
-          return '<a href="'+c.href+'"'+(c.href===cur?' aria-current="page"':'')+'>'+esc(c.label)+'</a>';
+          return '<a href="'+DSUI.srcAttr(c.href)+'"'+(c.href===cur?' aria-current="page"':'')+'>'+esc(c.label)+'</a>';
         }).join('');
         var active=n.children.some(function(c){return c.href===cur;});
         return '<div class="nav-item" data-dropdown><button type="button" aria-expanded="false"'+
                (active?' style="color:var(--gold)"':'')+'>'+esc(n.label)+ICONS.chev+
                '</button><div class="dropdown">'+kids+'</div></div>';
       }
-      return '<a href="'+n.href+'"'+(n.href===cur?' aria-current="page"':'')+'>'+esc(n.label)+'</a>';
+      return '<a href="'+DSUI.srcAttr(n.href)+'"'+(n.href===cur?' aria-current="page"':'')+'>'+esc(n.label)+'</a>';
     }).join('');
 
     var mob=NAV.reduce(function(a,n){return n.children?a.concat(n.children):a.concat([n]);},[])
-      .map(function(n){return '<a href="'+n.href+'"'+(n.href===cur?' aria-current="page"':'')+'>'+esc(n.label)+'</a>';}).join('');
+      .map(function(n){return '<a href="'+DSUI.srcAttr(n.href)+'"'+(n.href===cur?' aria-current="page"':'')+'>'+esc(n.label)+'</a>';}).join('');
 
     host.innerHTML =
       '<header class="site-header">'+
         '<div class="wrap header-bar">'+
           '<a class="brand" href="index.html">'+
-            '<img src="'+DS.LOGO+'" alt="Durham Softball, Play Ball Y\'all" '+
+            '<img src="'+DSUI.srcAttr(DS.LOGO)+'" alt="Durham Softball, Play Ball Y\'all" '+
               'onerror="this.onerror=null;this.src=DS.LOGO_FALLBACK">'+
             '<span class="brand-txt"><span class="brand-name">Durham Softball</span>'+
             '<span class="brand-tag">Play Ball Y\'all</span></span>'+
@@ -107,7 +129,7 @@
       '<footer class="site-footer"><div class="wrap">'+
         '<div class="footer-grid">'+
           '<div class="footer-brand">'+
-            '<img src="'+DS.LOGO+'" alt="Durham Softball" '+
+            '<img src="'+DSUI.srcAttr(DS.LOGO)+'" alt="Durham Softball" '+
               'onerror="this.onerror=null;this.src=DS.LOGO_FALLBACK">'+
             '<p class="footer-quote">"If you build it, they will come play softball."</p>'+
             '<div class="socials">'+
@@ -148,9 +170,9 @@
     var isHome=side==='home';
     var rec=records&&records[team.id];
     return '<div class="gc-row '+(isHome?'is-home':'is-away')+'">'+
-      '<img class="gc-logo" src="'+team.logo+'" alt="" loading="lazy">'+
+      '<img class="gc-logo" src="'+srcAttr(team.logo)+'" alt="" loading="lazy">'+
       '<div class="gc-team">'+
-        '<a class="gc-team-name" href="team.html?id='+team.id+'">'+esc(team.name)+'</a>'+
+        '<a class="gc-team-name" href="team.html?id='+encodeURIComponent(team.id)+'">'+esc(team.name)+'</a>'+
         '<div class="gc-team-sub">'+
           '<span class="tag-ha '+(isHome?'tag-home':'tag-away')+'">'+(isHome?ICONS.plate+'Home':'Away')+'</span>'+
           (rec?'<span class="gc-record">'+rec+'</span>':'')+
@@ -222,8 +244,8 @@
       var dc=r.diff>0?'diff-pos':(r.diff<0?'diff-neg':'muted');
       return '<tr'+(i===cut-1?' class="cutline"':'')+'>'+
         '<td class="col-pos"><span class="pos-badge '+pc+'">'+(i+1)+'</span></td>'+
-        '<td class="col-team"><div class="team-cell"><img src="'+r.team.logo+'" alt="" loading="lazy">'+
-          '<a class="tn" href="team.html?id='+r.team.id+'">'+esc(r.team.name)+'</a></div></td>'+
+        '<td class="col-team"><div class="team-cell"><img src="'+DSUI.srcAttr(r.team.logo)+'" alt="" loading="lazy">'+
+          '<a class="tn" href="team.html?id='+encodeURIComponent(r.team.id)+'">'+esc(r.team.name)+'</a></div></td>'+
         '<td>'+r.gp+'</td><td class="num-strong">'+r.w+'</td><td class="num-strong">'+r.l+'</td><td>'+r.t+'</td>'+
         '<td class="num-strong">'+pct(r.pct)+'</td><td>'+r.rs+'</td><td>'+r.ra+'</td>'+
         '<td class="'+dc+'">'+(r.diff>0?'+':'')+r.diff+'</td>'+
@@ -233,9 +255,9 @@
     var cards=sorted.map(function(r,i){
       var pc=played?(i===0?'pos-1':(cut&&i<cut?'pos-2':'')):'';
       var dc=r.diff>0?'diff-pos':(r.diff<0?'diff-neg':'muted');
-      return '<a class="sc-row" href="team.html?id='+r.team.id+'">'+
+      return '<a class="sc-row" href="team.html?id='+encodeURIComponent(r.team.id)+'">'+
         '<span class="pos-badge '+pc+'">'+(i+1)+'</span>'+
-        '<img class="sc-logo" src="'+r.team.logo+'" alt="" loading="lazy">'+
+        '<img class="sc-logo" src="'+DSUI.srcAttr(r.team.logo)+'" alt="" loading="lazy">'+
         '<div class="sc-main"><div class="sc-name">'+esc(r.team.name)+'</div>'+
         '<div class="sc-sub"><span>PCT '+pct(r.pct)+'</span><span class="'+dc+'">Diff '+(r.diff>0?'+':'')+r.diff+'</span>'+streakHTML(r.streak)+'</div></div>'+
         '<div class="sc-rec">'+r.w+'-'+r.l+(r.t?'-'+r.t:'')+'</div></a>';
@@ -296,7 +318,7 @@
     return list.map(function(p,i){
       var cls='photo'+(p.wide&&opts.allowWide?' wide':'')+(p.tall?' tall':'');
       return '<figure class="'+cls+'">'+
-        '<img src="'+p.src+'" alt="'+esc(p.caption||'Durham Softball')+'" loading="'+(i<2?'eager':'lazy')+'">'+
+        '<img src="'+DSUI.srcAttr(p.src)+'" alt="'+esc(p.caption||'Durham Softball')+'" loading="'+(i<2?'eager':'lazy')+'">'+
         (p.caption?'<figcaption class="photo-cap">'+esc(p.caption)+'</figcaption>':'')+
       '</figure>';
     }).join('');
@@ -358,7 +380,7 @@
 
   function init(){ renderHeader(); renderFooter(); applyPhotoPlacements(); }
 
-  global.DSUI={esc:esc,fmtDate:fmtDate,pct:pct,qs:qs,ICONS:ICONS,gameCard:gameCard,
+  global.DSUI={esc:esc,safeUrl:safeUrl,attr:attr,srcAttr:srcAttr,fmtDate:fmtDate,pct:pct,qs:qs,ICONS:ICONS,gameCard:gameCard,
     standingsTable:standingsTable,sortRows:sortRows,mountXFeed:mountXFeed,photoBand:photoBand,init:init};
 
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init);

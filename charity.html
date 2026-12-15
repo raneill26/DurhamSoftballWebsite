@@ -7,17 +7,17 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007204">
+<link rel="stylesheet" href="assets/css/site.css?v=t007205">
 <title>Charity | Durham Softball</title>
 </head>
 <body>
 <div data-header="teams.html"></div>
 <div id="charity-page"></div>
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007204"></script>
-<script src="assets/js/data.js?v=t007204"></script>
-<script src="assets/js/api.js?v=t007204"></script>
-<script src="assets/js/site.js?v=t007204"></script>
+<script src="assets/js/config.js?v=t007205"></script>
+<script src="assets/js/data.js?v=t007205"></script>
+<script src="assets/js/api.js?v=t007205"></script>
+<script src="assets/js/site.js?v=t007205"></script>
 <script>
 (function(){
   var host = document.getElementById('charity-page');
@@ -36,7 +36,7 @@
   document.title = org.name + ' | Durham Softball';
 
   var logo = org.logo
-    ? '<img src="'+org.logo+'" alt="'+DSUI.esc(org.name)+'">'
+    ? '<img src="'+DSUI.srcAttr(org.logo)+'" alt="'+DSUI.esc(org.name)+'">'
     : '<div class="logo-fallback" style="width:104px;height:104px;font-size:2.2rem">'+DSUI.esc(org.name.charAt(0))+'</div>';
 
   var statusPill =
@@ -75,8 +75,8 @@
       '</div>'+
 
       '<div class="btn-row" style="margin-top:30px">'+
-        (org.site?'<a class="btn btn-primary" href="'+org.site+'" target="_blank" rel="noopener">Visit their website</a>':'')+
-        (org.url?'<a class="btn btn-outline" href="'+org.url+'" target="_blank" rel="noopener">Their page on the current site</a>':'')+
+        (org.site?'<a class="btn btn-primary" href="'+DSUI.srcAttr(org.site)+'" target="_blank" rel="noopener">Visit their website</a>':'')+
+        (org.url?'<a class="btn btn-outline" href="'+DSUI.srcAttr(org.url)+'" target="_blank" rel="noopener">Their page on the current site</a>':'')+
         '<a class="btn btn-outline" href="https://paypal.me/plaync" target="_blank" rel="noopener">Donate to the pool</a>'+
       '</div>'+
 
@@ -84,7 +84,7 @@
         ? '<div class="card card-pad" style="margin-top:34px">'+
             '<div class="eyebrow">For players</div>'+
             '<h3 class="h-sm" style="margin-bottom:10px">Looking for the softball side?</h3>'+
-            '<a class="btn btn-primary btn-sm" href="team.html?id='+org.id+'">Go to the team page</a>'+
+            '<a class="btn btn-primary btn-sm" href="team.html?id='+encodeURIComponent(org.id)+'">Go to the team page</a>'+
           '</div>'
         : '')+
 

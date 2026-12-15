@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007204">
+<link rel="stylesheet" href="assets/css/site.css?v=t007205">
 </head>
 <body>
 <div data-header=""></div>
@@ -26,10 +26,10 @@
 </main>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007204"></script>
-<script src="assets/js/data.js?v=t007204"></script>
-<script src="assets/js/api.js?v=t007204"></script>
-<script src="assets/js/site.js?v=t007204"></script>
+<script src="assets/js/config.js?v=t007205"></script>
+<script src="assets/js/data.js?v=t007205"></script>
+<script src="assets/js/api.js?v=t007205"></script>
+<script src="assets/js/site.js?v=t007205"></script>
 <script>
 (function(){
   var root=document.getElementById('admin-root');
@@ -139,7 +139,7 @@
       if(!rows.length){ host.innerHTML='<p class="muted">No photos uploaded yet.</p>'; return; }
       host.innerHTML=rows.map(function(p){
         return '<div class="admin-item" data-id="'+p.id+'">'+
-          '<img src="'+p.url+'" alt="">'+
+          '<img src="'+DSUI.srcAttr(p.url)+'" alt="">'+
           '<div class="meta">'+
             '<input type="text" value="'+DSUI.esc(p.caption||'')+'" data-cap placeholder="Caption" '+
               'style="width:100%;border:1px solid var(--line);border-radius:4px;padding:7px 9px;font-size:.9rem">'+
@@ -209,7 +209,7 @@
     DSAPI.listChampions().then(function(rows){
       host.innerHTML=rows.length?rows.map(function(c){
         return '<div class="admin-item" data-id="'+c.id+'">'+
-          (c.photo_url?'<img src="'+c.photo_url+'" alt="">':'<div></div>')+
+          (c.photo_url?'<img src="'+DSUI.srcAttr(c.photo_url)+'" alt="">':'<div></div>')+
           '<div class="meta"><b>'+DSUI.esc(c.label)+'</b>'+
           '<span>'+DSUI.esc([c.league,c.team_name].filter(Boolean).join(' League: ')||'Team not recorded')+'</span></div>'+
           '<button class="btn btn-outline btn-sm" data-del style="color:var(--loss)">Delete</button></div>';
@@ -346,7 +346,7 @@
             '<div data-tlist style="margin-top:16px">'+
               (teams.length?teams.map(function(t){
                 var crest = t.logo_url
-                  ? '<img src="'+DSUI.esc(t.logo_url)+'" alt="">'
+                  ? '<img src="'+DSUI.srcAttr(t.logo_url)+'" alt="">'
                   : '<div class="logo-fallback" style="width:76px;height:58px;border-radius:var(--r-sm);font-size:1rem">'+
                     DSUI.esc((t.name||'?').charAt(0))+'</div>';
                 return '<div class="admin-item" data-team="'+DSUI.esc(t.id)+'">'+crest+
@@ -587,7 +587,7 @@
       '<div id="pc-list">'+
       teams.map(function(t){
         return '<div class="admin-item" data-id="'+DSUI.esc(t.id)+'">'+
-          (t.logo?'<img src="'+DSUI.esc(t.logo)+'" alt="">':'<div></div>')+
+          (t.logo?'<img src="'+DSUI.srcAttr(t.logo)+'" alt="">':'<div></div>')+
           '<div class="meta"><b>'+DSUI.esc(t.name)+
             (t.has_login
               ? ' <span class="pill pill-league">passcode set</span>'
@@ -944,7 +944,7 @@
       host.innerHTML=rows.map(function(o){
         var label={active:'Active',inactive:'Inactive',former:'Past'}[o.status];
         return '<div class="admin-item" data-open="'+DSUI.esc(o.id)+'">'+
-          (o.logo_url?'<img src="'+DSUI.esc(o.logo_url)+'" alt="">':'<div></div>')+
+          (o.logo_url?'<img src="'+DSUI.srcAttr(o.logo_url)+'" alt="">':'<div></div>')+
           '<div class="meta"><b>'+DSUI.esc(o.name)+'</b>'+
           '<span>'+label+(o.league?' · '+o.league+' League':'')+' · '+DSUI.esc(o.cause||'')+'</span></div>'+
           '<button class="btn btn-outline btn-sm">Edit</button></div>'+

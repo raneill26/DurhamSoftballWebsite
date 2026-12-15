@@ -107,7 +107,14 @@
     season: seasonReady,
     seasonNow: function () { return liveSeason; },
     session: loadSession,
-    logout: clearSession,
+    /* Revoke on the server first, then clear the browser. Clearing only the
+        browser left a copied token working until it expired. */
+    logout: function () {
+      var s = loadSession();
+      clearSession();
+      if (!s) return Promise.resolve();
+      return rpc('team_logout', { p_token: s.token }).catch(function () {});
+    },
 
     teamLogin: function (teamId, passcode) {
       return rpc('team_login', { p_team_id: teamId, p_passcode: passcode })
@@ -121,7 +128,9 @@
     roster: function (gameId) {
       var s = loadSession();
       if (!s) return Promise.reject(new Error('NO_SESSION'));
-      return rpc('team_roster', { p_token: s.token, p_game_id: gameId });
+      /* The game's UUID, not its legacy integer: that integer was nullable and
+         not unique, so it could not identify a game reliably. */
+      return rpc('team_roster', { p_token: s.token, p_game: gameId });
     },
 
     setRosterOrder: function (ids) {
@@ -130,12 +139,13 @@
       return rpc('set_roster_order', { p_token: s.token, p_ids: ids });
     },
 
-    markAttendance: function (gameId, playerId, status, notedBy) {
+    markAttendance: function (gameId, playerId, status) {
       var s = loadSession();
       if (!s) return Promise.reject(new Error('NO_SESSION'));
+      /* noted_by is no longer sent: the server derives it from the session, so
+         authorship cannot be forged by the caller. */
       return rpc('mark_attendance', {
-        p_token: s.token, p_game_id: gameId, p_player_id: playerId,
-        p_status: status, p_noted_by: notedBy || null
+        p_token: s.token, p_game: gameId, p_player_id: playerId, p_status: status
       });
     },
 
@@ -148,7 +158,12 @@
       });
     },
     adminSession: loadAdmin,
-    adminLogout: function () { try { sessionStorage.removeItem(AKEY); } catch (e) {} },
+    adminLogout: function () {
+      var s = loadAdmin();
+      try { sessionStorage.removeItem(AKEY); } catch (e) {}
+      if (!s) return Promise.resolve();
+      return rpc('admin_logout', { p_token: s.token }).catch(function () {});
+    },
 
     listPhotos: function (season) { return rpc('list_photos', { p_season: season || null }); },
     savePhoto: function (p) {

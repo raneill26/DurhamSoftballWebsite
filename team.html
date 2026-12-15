@@ -7,17 +7,17 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007204">
+<link rel="stylesheet" href="assets/css/site.css?v=t007205">
 <title>Team | Durham Softball</title>
 </head>
 <body>
 <div data-header="teams.html"></div>
 <div id="team-page"></div>
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007204"></script>
-<script src="assets/js/data.js?v=t007204"></script>
-<script src="assets/js/api.js?v=t007204"></script>
-<script src="assets/js/site.js?v=t007204"></script>
+<script src="assets/js/config.js?v=t007205"></script>
+<script src="assets/js/data.js?v=t007205"></script>
+<script src="assets/js/api.js?v=t007205"></script>
+<script src="assets/js/site.js?v=t007205"></script>
 <script>
 (function(){
   var id = DSUI.qs('id');
@@ -57,8 +57,8 @@
       '<div><span class="tag-ha '+(g.isHome?'tag-home':'tag-away')+'">'+
         (g.isHome?DSUI.ICONS.plate+'Home':'Away')+'</span></div>'+
       '<div class="tsched-opp">'+
-        '<img src="'+g.opponent.logo+'" alt="" loading="lazy">'+
-        '<div><a class="n" href="team.html?id='+g.opponent.id+'">'+
+        '<img src="'+DSUI.srcAttr(g.opponent.logo)+'" alt="" loading="lazy">'+
+        '<div><a class="n" href="team.html?id='+encodeURIComponent(g.opponent.id)+'">'+
         (g.isHome?'vs ':'at ')+DSUI.esc(g.opponent.name)+'</a></div></div>'+
       '<div class="tsched-time">'+g.game.time+'</div>'+
     '</div>';
@@ -66,11 +66,11 @@
 
   host.innerHTML =
     '<div class="page-head">'+
-      '<img class="page-head-bg" src="'+DS.HERO_PHOTO+'" alt="">'+
+      '<img class="page-head-bg" src="'+DSUI.srcAttr(DS.HERO_PHOTO)+'" alt="">'+
       '<div class="wrap">'+
         '<div class="crumb"><a href="current-teams.html">Current teams</a> &middot; '+team.league+' League</div>'+
         '<div class="team-hero">'+
-          '<img src="'+team.logo+'" alt="'+DSUI.esc(team.name)+'">'+
+          '<img src="'+DSUI.srcAttr(team.logo)+'" alt="'+DSUI.esc(team.name)+'">'+
           '<div>'+
             '<h1 class="h-lg">'+DSUI.esc(team.name)+'</h1>'+
             '<div class="team-rec">'+
@@ -107,8 +107,8 @@
               : '<p class="muted" style="font-size:.93rem">The full charity write-up lives on the current league site '+
                 'it would be pulled in here automatically once this design is wired up to the real content.</p>')+
             '<div class="btn-row" style="margin-top:20px">'+
-              '<a class="btn btn-primary btn-sm" href="charity.html?id='+team.id+'">About the charity</a>'+
-              (team.site?'<a class="btn btn-outline btn-sm" href="'+team.site+'" target="_blank" rel="noopener">Their website</a>':'')+
+              '<a class="btn btn-primary btn-sm" href="charity.html?id='+encodeURIComponent(team.id)+'">About the charity</a>'+
+              (team.site?'<a class="btn btn-outline btn-sm" href="'+DSUI.srcAttr(team.site)+'" target="_blank" rel="noopener">Their website</a>':'')+
             '</div>'+
           '</div>'+
 
@@ -186,7 +186,7 @@
         '<select class="field" id="att-game">'+
           gameList.map(function(g,i){
             var d = new Date(g.day.date+'T12:00:00');
-            return '<option value="'+g.game.gameId+'"'+(i===0?' selected':'')+'>'+
+            return '<option value="'+DSUI.esc(g.game.id)+'"'+(i===0?' selected':'')+'>'+
               d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+' '+
               (g.isHome?'vs ':'at ')+DSUI.esc(g.opponent.short)+'</option>';
           }).join('')+
@@ -202,7 +202,7 @@
     document.getElementById('att-game').addEventListener('change', function(){
       loadRoster(parseInt(this.value,10));
     });
-    loadRoster(sel.game.gameId);
+    loadRoster(sel.game.id);
   }
 
   function loadRoster(gameId){

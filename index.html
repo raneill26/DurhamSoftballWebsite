@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007204">
+<link rel="stylesheet" href="assets/css/site.css?v=t007205">
 <title>Durham Softball | Play Ball Y'all!</title>
 <meta name="description" content="Durham Softball funds twenty local non-profits through a co-ed adult softball league in Durham, NC. Over $70,000 raised since 2018.">
 </head>
@@ -160,10 +160,10 @@
 </section>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007204"></script>
-<script src="assets/js/data.js?v=t007204"></script>
-<script src="assets/js/api.js?v=t007204"></script>
-<script src="assets/js/site.js?v=t007204"></script>
+<script src="assets/js/config.js?v=t007205"></script>
+<script src="assets/js/data.js?v=t007205"></script>
+<script src="assets/js/api.js?v=t007205"></script>
+<script src="assets/js/site.js?v=t007205"></script>
 <script>
 (function(){
   document.getElementById('hero-bg').src = DS.HERO_PHOTO;
@@ -184,9 +184,9 @@
     orgs.map(function(o,i){
       // A dedicated charity photo if one has been added, otherwise their logo on a panel.
       var media = o.photo
-        ? '<div class="spot-photo"><img src="'+o.photo+'" alt="'+DSUI.esc(o.name)+'"></div>'
+        ? '<div class="spot-photo"><img src="'+DSUI.srcAttr(o.photo)+'" alt="'+DSUI.esc(o.name)+'"></div>'
         : '<div class="spot-photo is-logo">'+
-            (o.logo?'<img src="'+o.logo+'" alt="'+DSUI.esc(o.name)+'">':'')+
+            (o.logo?'<img src="'+DSUI.srcAttr(o.logo)+'" alt="'+DSUI.esc(o.name)+'">':'')+
           '</div>';
       var badge='<span class="pill '+(o.partnerStatus==='active'?'pill-gold':'pill-outline')+' spot-badge" '+
         'style="'+(o.partnerStatus==='active'?'':'background:rgba(255,255,255,.9)')+'">'+
@@ -199,7 +199,7 @@
           '<p class="spot-blurb">'+DSUI.esc(o.blurb || o.cause)+'</p>'+
         '</div>'+
         '<div class="spot-foot">'+
-          '<a class="btn btn-primary btn-sm" href="charity.html?id='+o.id+'">Read about them</a>'+
+          '<a class="btn btn-primary btn-sm" href="charity.html?id='+encodeURIComponent(o.id)+'">Read about them</a>'+
         '</div>'+
       '</div>';
     }).join('');
@@ -255,9 +255,9 @@
       return '<div class="table-wrap"><div class="table-head"><h3>'+lg+' League</h3>'+
         '<span class="spacer"></span><span class="pill pill-outline">10 teams</span></div>'+
         rows.map(function(r,i){
-          return '<a class="sc-row" href="team.html?id='+r.team.id+'">'+
+          return '<a class="sc-row" href="team.html?id='+encodeURIComponent(r.team.id)+'">'+
             '<span class="pos-badge'+(played&&i===0?' pos-1':'')+'">'+(i+1)+'</span>'+
-            '<img class="sc-logo" src="'+r.team.logo+'" alt="" loading="lazy">'+
+            '<img class="sc-logo" src="'+DSUI.srcAttr(r.team.logo)+'" alt="" loading="lazy">'+
             '<div class="sc-main"><div class="sc-name">'+DSUI.esc(r.team.name)+'</div>'+
             '<div class="sc-sub"><span>'+DSUI.esc(played
                 ? ('PCT '+DSUI.pct(r.pct)+' · '+r.rs+' RS')
@@ -276,8 +276,8 @@
     var pj=Math.floor(Math.random()*(pi+1)), pt=pick[pi]; pick[pi]=pick[pj]; pick[pj]=pt;
   }
   document.getElementById('team-grid').innerHTML = pick.slice(0,8).map(function(o){
-    return '<a class="team-tile" href="charity.html?id='+o.id+'">'+
-      (o.logo?'<img src="'+o.logo+'" alt="" loading="lazy">'
+    return '<a class="team-tile" href="charity.html?id='+encodeURIComponent(o.id)+'">'+
+      (o.logo?'<img src="'+DSUI.srcAttr(o.logo)+'" alt="" loading="lazy">'
              :'<div class="logo-fallback">'+DSUI.esc(o.name.charAt(0))+'</div>')+
       '<div class="tile-body"><div class="name">'+DSUI.esc(o.name)+'</div>'+
       '<div class="meta">'+DSUI.esc(o.cause)+'</div></div></a>';
@@ -285,7 +285,7 @@
 
   document.getElementById('reviews').innerHTML = DS.REVIEWS.map(function(r){
     return '<div class="quote"><p>'+DSUI.esc(r.quote)+'</p><div class="quote-by">'+
-      '<img src="'+r.img+'" alt="" loading="lazy"><div><b>'+DSUI.esc(r.name)+'</b>'+
+      '<img src="'+DSUI.srcAttr(r.img)+'" alt="" loading="lazy"><div><b>'+DSUI.esc(r.name)+'</b>'+
       '<span>'+DSUI.esc(r.role)+'</span></div></div></div>';
   }).join('');
 })();
