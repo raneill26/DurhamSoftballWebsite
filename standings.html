@@ -77,12 +77,17 @@
         '<div class="card card-pad center">'+
           '<h3 class="h-sm">'+DSUI.esc(sn.label)+' results are not imported yet</h3>'+
           '<p class="muted" style="margin:12px auto 20px;max-width:460px;font-size:.95rem">'+
-            'This season still lives on the current league site. Once its final standings are '+
-            'brought across they will show here the same way '+DS.SEASON_ARCHIVE[0].label+' does.</p>'+
-          '<div class="btn-row" style="justify-content:center">'+
-            '<a class="btn btn-primary btn-sm" href="'+sn.standings+'" target="_blank" rel="noopener">'+DSUI.esc(sn.label)+' standings</a>'+
-            '<a class="btn btn-outline btn-sm" href="'+sn.schedule+'" target="_blank" rel="noopener">'+DSUI.esc(sn.label)+' schedule</a>'+
-          '</div></div>';
+            'Its results have not been brought across yet. Once they are, this season will show '+
+            'here the same way '+DS.SEASON_ARCHIVE[0].label+' does.</p>'+
+          /* Only offer the links if that season actually has somewhere to
+             point. The old WordPress pages went away with the domain. */
+          (sn.standings||sn.schedule
+            ? '<div class="btn-row" style="justify-content:center">'+
+              (sn.standings?'<a class="btn btn-primary btn-sm" href="'+sn.standings+'" target="_blank" rel="noopener">'+DSUI.esc(sn.label)+' standings</a>':'')+
+              (sn.schedule?'<a class="btn btn-outline btn-sm" href="'+sn.schedule+'" target="_blank" rel="noopener">'+DSUI.esc(sn.label)+' schedule</a>':'')+
+              '</div>'
+            : '')+
+          '</div>';
       return;
     }
     if(notice) notice.style.display='';

@@ -1,0 +1,20 @@
+<!--
+  Logo placeholder. Shown only if assets/logos/DurhamSoftball.jpg is missing.
+
+  This is NOT the league's logo: it is plain type so a missing file reads as
+  readable text rather than a broken-image icon. Drop the real
+  DurhamSoftball.jpg in beside this and it is never seen again.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Durham Softball">
+  <circle cx="60" cy="60" r="60" fill="#101D29"/>
+  <circle cx="60" cy="60" r="52" fill="none" stroke="#C08A2B" stroke-width="2"/>
+  <text x="60" y="50" text-anchor="middle"
+        font-family="Barlow Condensed, Oswald, Impact, sans-serif"
+        font-size="20" font-weight="700" letter-spacing="1" fill="#FFFFFF">DURHAM</text>
+  <text x="60" y="72" text-anchor="middle"
+        font-family="Barlow Condensed, Oswald, Impact, sans-serif"
+        font-size="20" font-weight="700" letter-spacing="1" fill="#FFFFFF">SOFTBALL</text>
+  <text x="60" y="92" text-anchor="middle"
+        font-family="Barlow Condensed, Oswald, Impact, sans-serif"
+        font-size="11" font-weight="600" letter-spacing="2" fill="#C08A2B">PLAY BALL Y'ALL</text>
+</svg>
