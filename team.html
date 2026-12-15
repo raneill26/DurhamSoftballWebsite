@@ -7,17 +7,17 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007201">
+<link rel="stylesheet" href="assets/css/site.css?v=t007203">
 <title>Team | Durham Softball</title>
 </head>
 <body>
 <div data-header="teams.html"></div>
 <div id="team-page"></div>
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007201"></script>
-<script src="assets/js/data.js?v=t007201"></script>
-<script src="assets/js/api.js?v=t007201"></script>
-<script src="assets/js/site.js?v=t007201"></script>
+<script src="assets/js/config.js?v=t007203"></script>
+<script src="assets/js/data.js?v=t007203"></script>
+<script src="assets/js/api.js?v=t007203"></script>
+<script src="assets/js/site.js?v=t007203"></script>
 <script>
 (function(){
   var id = DSUI.qs('id');
@@ -150,8 +150,8 @@
   function loginView(err){
     shell(
       (DSAPI.configured() ? '' :
-        '<div class="form-msg warn"><strong>Not connected yet.</strong> Attendance is built but needs '+
-        'Supabase configured before captains can log in. See SETUP.md.</div>')+
+        '<div class="form-msg warn"><strong>Attendance is not available right now.</strong> '+
+        'Please try again later, or get in touch if it stays this way.</div>')+
       (err ? '<div class="form-msg err">'+DSUI.esc(err)+'</div>' : '')+
       '<p class="muted" style="font-size:.95rem;margin-bottom:18px">'+
         'Enter the passcode for '+DSUI.esc(team.name)+' to log who is playing.</p>'+

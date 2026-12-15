@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007201">
+<link rel="stylesheet" href="assets/css/site.css?v=t007203">
 </head>
 <body>
 <div data-header="register.html"></div>
@@ -133,11 +133,11 @@
 </main>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007201"></script>
-<script src="assets/js/data.js?v=t007201"></script>
-<script src="assets/js/api.js?v=t007201"></script>
-<script src="assets/js/site.js?v=t007201"></script>
-<script src="assets/js/waiver.js?v=t007201"></script>
+<script src="assets/js/config.js?v=t007203"></script>
+<script src="assets/js/data.js?v=t007203"></script>
+<script src="assets/js/api.js?v=t007203"></script>
+<script src="assets/js/site.js?v=t007203"></script>
+<script src="assets/js/waiver.js?v=t007203"></script>
 <script>
 (function(){
   var form=document.getElementById('reg-form');
@@ -248,9 +248,9 @@
 
   if(!DSAPI.configured()){
     document.getElementById('config-warning').innerHTML =
-      '<div class="form-msg warn"><strong>Not connected yet.</strong> '+
-      'This form is fully built but has no database behind it until Supabase is set up '+
-      '(see SETUP.md). Submitting will show you the flow without saving anything.</div>';
+      '<div class="form-msg warn"><strong>Registration is not open yet.</strong> '+
+      'You can look around, but sign-ups are not being accepted at the moment. '+
+      'We will announce when they open.</div>';
   }
 
   function show(kind,text){ msg.innerHTML='<div class="form-msg '+kind+'">'+text+'</div>'; }
@@ -298,11 +298,12 @@
       done.classList.remove('hide');
       document.getElementById('done-msg').innerHTML = saved
         ? '<strong>Waiver signed.</strong> A copy of what you agreed to is on file.'
-        : '<strong>Demo only.</strong> Nothing was saved because the database is not connected yet.';
+        : '<strong>Not submitted.</strong> Sign-ups are not open yet, so nothing was saved. '+
+          'Please come back when registration opens.';
       var fee=DS_CONFIG.REGISTRATION_FEE_URL;
       document.getElementById('fee-copy').textContent = fee
         ? 'Your spot is held once the fee is paid. Every dollar goes into the season donation pool.'
-        : 'No payment link is configured yet. Add REGISTRATION_FEE_URL in assets/js/config.js.';
+        : 'Payment details will follow once registration opens.';
       document.getElementById('pay-row').innerHTML =
         (fee?'<a class="btn btn-primary btn-lg" href="'+fee+'">Pay '+DSUI.esc(DS_CONFIG.REGISTRATION_FEE_LABEL)+'</a>':'')+
         '<a class="btn btn-outline btn-lg" href="'+DS_CONFIG.DONATE_URL+'" target="_blank" rel="noopener">Add a donation</a>';

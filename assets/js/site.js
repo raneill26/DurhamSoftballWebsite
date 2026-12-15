@@ -112,7 +112,7 @@
             '<p class="footer-quote">"If you build it, they will come play softball."</p>'+
             '<div class="socials">'+
               '<a href="https://x.com/PlayDurham" target="_blank" rel="noopener" aria-label="X">'+ICONS.x+'</a>'+
-              '<a href="https://www.facebook.com/durhamsoftball" target="_blank" rel="noopener" aria-label="Facebook">'+ICONS.fb+'</a>'+
+              '<a href="https://www.facebook.com/playdurham" target="_blank" rel="noopener" aria-label="Facebook">'+ICONS.fb+'</a>'+
               '<a href="https://www.youtube.com/channel/UCxdJh6Hg2TeVmHBexDFyAew" target="_blank" rel="noopener" aria-label="YouTube">'+ICONS.yt+'</a>'+
             '</div></div>'+
           '<div><h4>The league</h4><ul>'+
@@ -277,7 +277,7 @@
           'Rainouts and announcements are posted to @'+handle+'.</p>'+
           '<div class="btn-row" style="justify-content:center">'+
             '<a class="btn btn-primary btn-sm" href="https://x.com/'+handle+'" target="_blank" rel="noopener">Open @'+handle+' on X</a>'+
-            '<a class="btn btn-outline btn-sm" href="https://www.facebook.com/durhamsoftball" target="_blank" rel="noopener">Facebook</a>'+
+            '<a class="btn btn-outline btn-sm" href="https://www.facebook.com/playdurham" target="_blank" rel="noopener">Facebook</a>'+
           '</div>'+
         '</div>';
     }

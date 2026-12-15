@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007201">
+<link rel="stylesheet" href="assets/css/site.css?v=t007203">
 <title>Schedule | Durham Softball</title>
 <meta name="description" content="Full 2026 Summer schedule for Durham Softball. Every matchup shows the away and home team clearly labelled.">
 </head>
@@ -38,15 +38,15 @@
       Rainouts and make-ups go out on the
       <a href="mailto:playncinc@gmail.com?subject=Add%20me%20to%20the%20Durham%20Softball%20newsletter" style="color:var(--clay)">newsletter</a>,
       <a href="https://x.com/PlayDurham" target="_blank" rel="noopener" style="color:var(--clay)">@PlayDurham</a>, and
-      <a href="https://www.facebook.com/durhamsoftball" target="_blank" rel="noopener" style="color:var(--clay)">Facebook</a>.
+      <a href="https://www.facebook.com/playdurham" target="_blank" rel="noopener" style="color:var(--clay)">Facebook</a>.
     </p>
   </div>
 </main>
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007201"></script>
-<script src="assets/js/data.js?v=t007201"></script>
-<script src="assets/js/api.js?v=t007201"></script>
-<script src="assets/js/site.js?v=t007201"></script>
+<script src="assets/js/config.js?v=t007203"></script>
+<script src="assets/js/data.js?v=t007203"></script>
+<script src="assets/js/api.js?v=t007203"></script>
+<script src="assets/js/site.js?v=t007203"></script>
 <script>
 (function(){
   var state={league:'all',team:'all'};
@@ -144,9 +144,13 @@
     if(!out) return;                       // page navigated away mid-request
     if(ok && DS.SCHEDULE.length){ fillWeekJump(); render(); return; }
     out.innerHTML =
-      '<div class="notice"><div><strong>No games yet.</strong> The season schedule lives in the '+
-      'database. Load it by running <code>supabase/seed_games.sql</code>, or build one from the '+
-      'Schedule tab in the admin.</div></div>';
+      '<div class="card card-pad center">'+
+        '<h3 class="h-sm">Schedule coming soon</h3>'+
+        '<p class="muted" style="margin:12px auto 0;max-width:460px;font-size:.95rem">'+
+          'Fixtures for this season have not been posted yet. Check back shortly, or follow '+
+          '<a href="https://www.facebook.com/playdurham" target="_blank" rel="noopener" '+
+          'style="color:var(--clay)">Play Durham on Facebook</a> for announcements.</p>'+
+      '</div>';
   });
 })();
 </script>
