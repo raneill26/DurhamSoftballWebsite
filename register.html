@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007206">
+<link rel="stylesheet" href="assets/css/site.css?v=t007207">
 </head>
 <body>
 <div data-header="register.html"></div>
@@ -35,8 +35,6 @@
     <div id="reg-closed" class="hide"></div>
 
     <form class="form-card" id="reg-form" novalidate>
-      <div id="msg"></div>
-
       <h2 class="h-sm" style="margin-bottom:18px">Your details</h2>
       <div class="field-row">
         <label for="fullName">Full name</label>
@@ -112,6 +110,11 @@
         </div>
       </div>
 
+      <!-- Sits directly above the button on purpose. This is where the reader
+           is looking when they submit, so an error has to appear here rather
+           than at the top of a long form where it gets missed. -->
+      <div id="msg"></div>
+
       <button class="btn btn-primary btn-lg" type="submit" style="width:100%" id="submit-btn">
         Sign waiver and continue
       </button>
@@ -133,11 +136,11 @@
 </main>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007206"></script>
-<script src="assets/js/data.js?v=t007206"></script>
-<script src="assets/js/api.js?v=t007206"></script>
-<script src="assets/js/site.js?v=t007206"></script>
-<script src="assets/js/waiver.js?v=t007206"></script>
+<script src="assets/js/config.js?v=t007207"></script>
+<script src="assets/js/data.js?v=t007207"></script>
+<script src="assets/js/api.js?v=t007207"></script>
+<script src="assets/js/site.js?v=t007207"></script>
+<script src="assets/js/waiver.js?v=t007207"></script>
 <script>
 (function(){
   var form=document.getElementById('reg-form');
@@ -273,7 +276,17 @@
       'We will announce when they open.</div>';
   }
 
-  function show(kind,text){ msg.innerHTML='<div class="form-msg '+kind+'">'+text+'</div>'; }
+  function show(kind,text){
+    msg.innerHTML='<div class="form-msg '+kind+'" role="alert" tabindex="-1">'+text+'</div>';
+    /* The box is just above the button, but on a short screen the button can
+       still be the only thing in view. Bring the message into view so it is
+       never the case that nothing appears to have happened. */
+    var box=msg.firstChild;
+    if(box && box.scrollIntoView){
+      box.scrollIntoView({block:'center',behavior:'smooth'});
+      if(kind==='err') try{ box.focus(); }catch(e){}
+    }
+  }
 
   form.addEventListener('submit',function(e){
     e.preventDefault();
@@ -307,7 +320,9 @@
       return show('err','You must confirm you are 18 or older and signing for yourself.');
     if(data.signedName.length<2) return show('err','Confirm your full name under the signature.');
     if(data.signedName.replace(/\s+/g,' ').toLowerCase()!==data.fullName.replace(/\s+/g,' ').toLowerCase())
-      return show('err','The name under your signature must match the full name you entered above.');
+      return show('err','The name under your signature must match the full name you entered '+
+        'at the top of the form. You entered <strong>'+DSUI.esc(data.fullName)+'</strong> there '+
+        'and signed as <strong>'+DSUI.esc(data.signedName)+'</strong>.');
 
     var btn=document.getElementById('submit-btn');
     btn.disabled=true; btn.textContent='Saving…';

@@ -110,7 +110,11 @@ declare
   v_player   uuid;
   v_email    text;
   v_ua       text;
-  v_ip       text;
+  -- waivers.ip_address is inet, not text. Declaring this as text and inserting
+  -- it raw is what made every registration fail with "column ip_address is of
+  -- type inet but expression is of type text".
+  v_ip       inet;
+  v_ip_raw   text;
   v_required integer;
 begin
   if p_sport is null or p_sport not in ('softball','wiffle') then
@@ -172,9 +176,20 @@ begin
   -- Request metadata from PostgREST rather than from the caller's JSON body.
   begin
     v_ua := left(coalesce(current_setting('request.headers', true)::json ->> 'user-agent', ''), 400);
-    v_ip := left(coalesce(current_setting('request.headers', true)::json ->> 'x-forwarded-for', ''), 100);
+    -- x-forwarded-for is a list: "client, proxy1, proxy2". The client is first.
+    v_ip_raw := trim(split_part(
+      coalesce(current_setting('request.headers', true)::json ->> 'x-forwarded-for', ''), ',', 1));
   exception when others then
-    v_ua := null; v_ip := null;
+    v_ua := null; v_ip_raw := null;
+  end;
+
+  -- Cast on its own, with its own guard. A header that is empty, malformed or
+  -- spoofed must never be the reason somebody cannot register: the IP is
+  -- supporting evidence on the waiver, not something the signup depends on.
+  begin
+    v_ip := nullif(v_ip_raw, '')::inet;
+  exception when others then
+    v_ip := null;
   end;
 
   insert into players (full_name, email, phone, preferred_team_id, shirt_size, season_id)
@@ -185,7 +200,7 @@ begin
   insert into waivers (player_id, season_id, waiver_version, signed_name, agreed_text_hash,
                        user_agent, signature_image, ip_address, consent_count, server_hashed)
   values (v_player, v_season, v_version, trim(p_signed_name), v_hash,
-          nullif(v_ua,''), nullif(p_signature_image,''), nullif(v_ip,''),
+          nullif(v_ua,''), nullif(p_signature_image,''), v_ip,
           p_consents, true);
 
   insert into registrations (player_id, season_id, status)
