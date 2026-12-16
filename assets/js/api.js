@@ -248,6 +248,12 @@
         p_status: o.status, p_season: o.season_id || null, p_league: o.league || null });
     },
     deleteOrg: function (id) { return rpc('admin_delete_org', { p_token: adminToken(), p_id: id }); },
+    /* The partner's logo, which is the one every page resolves to. Setting it
+       here changes the crest on the charity page, the schedule, the standings
+       and the season team list at once. Pass null to clear it. */
+    setOrgLogo: function (orgId, url) {
+      return rpc('admin_set_org_logo', { p_token: adminToken(), p_org_id: orgId, p_url: url || null });
+    },
 
     /* ---- schedule ---- */
     listGames: function (season) {

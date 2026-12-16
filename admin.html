@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007205">
+<link rel="stylesheet" href="assets/css/site.css?v=t007206">
 </head>
 <body>
 <div data-header=""></div>
@@ -26,14 +26,19 @@
 </main>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007205"></script>
-<script src="assets/js/data.js?v=t007205"></script>
-<script src="assets/js/api.js?v=t007205"></script>
-<script src="assets/js/site.js?v=t007205"></script>
+<script src="assets/js/config.js?v=t007206"></script>
+<script src="assets/js/data.js?v=t007206"></script>
+<script src="assets/js/api.js?v=t007206"></script>
+<script src="assets/js/site.js?v=t007206"></script>
 <script>
 (function(){
   var root=document.getElementById('admin-root');
   var tab='registration';
+  /* Set by the Seasons tab so the Partners tab opens straight onto one org.
+     Ids come from the database, so strip them to the characters an id can
+     legally contain before they ever reach a CSS selector. */
+  var openOrg=null;
+  function wantOrg(id){ openOrg=String(id||'').replace(/[^a-z0-9-]/gi,'')||null; }
 
   function msg(kind,text){
     return '<div class="form-msg '+kind+'">'+text+'</div>';
@@ -341,23 +346,31 @@
             '<h3 class="h-sm" style="margin-bottom:6px">Teams in '+DSUI.esc(season)+'</h3>'+
             '<p class="muted" style="font-size:.86rem;margin-bottom:14px">'+teams.length+
               ' team'+(teams.length===1?'':'s')+'. A season needs teams before anything can be '+
-              'scheduled. A logo uploaded here replaces the built-in crest everywhere on the site.</p>'+
+              'scheduled. Crests come from the partner, so a logo uploaded here also changes '+
+              'the Partners page, the charity page, the schedule and the standings.</p>'+
             add+
             '<div data-tlist style="margin-top:16px">'+
               (teams.length?teams.map(function(t){
-                var crest = t.logo_url
-                  ? '<img src="'+DSUI.srcAttr(t.logo_url)+'" alt="">'
-                  : '<div class="logo-fallback" style="width:76px;height:58px;border-radius:var(--r-sm);font-size:1rem">'+
-                    DSUI.esc((t.name||'?').charAt(0))+'</div>';
-                return '<div class="admin-item" data-team="'+DSUI.esc(t.id)+'">'+crest+
+                /* logo_url arrives already resolved: the team's own override if
+                   it has one, otherwise the partner's. Saying which it is keeps
+                   "why did that change too?" from being a surprise. */
+                var source = t.own_logo_url ? 'logo set for this season only'
+                           : t.org_logo_url ? 'logo from '+(t.org_name||t.org_id)
+                           : t.org_id       ? 'no logo yet'
+                                            : 'no partner linked, no logo';
+                return '<div class="admin-item" data-team="'+DSUI.esc(t.id)+'"'+
+                  (t.org_id?' data-org-id="'+DSUI.esc(t.org_id)+'"':'')+'>'+
+                  crestTile(t.logo_url, t.name)+
                   '<div class="meta"><b>'+DSUI.esc(t.name)+'</b>'+
                   '<span>'+DSUI.esc(t.id)+' &middot; '+t.game_count+' games &middot; '+
                     t.player_count+' players'+(t.has_login?' &middot; passcode set':'')+
-                    (t.logo_url?'':' &middot; no logo')+'</span>'+
+                    ' &middot; '+DSUI.esc(source)+'</span>'+
                   '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">'+
                     '<label class="btn btn-outline btn-sm" style="cursor:pointer;margin:0">'+
-                      'Upload logo<input type="file" data-logo accept="image/*" hidden></label>'+
+                      (t.logo_url?'Replace logo':'Upload logo')+
+                      '<input type="file" data-logo accept="image/*" hidden></label>'+
                     (t.logo_url?'<button class="btn btn-outline btn-sm" data-logoclear>Remove logo</button>':'')+
+                    (t.org_id?'<button class="btn btn-outline btn-sm" data-editorg>Edit partner</button>':'')+
                   '</div></div>'+
                   '<div style="display:flex;gap:6px;align-items:center">'+
                     '<select class="field" data-setlg style="width:92px;padding:6px 8px;font-size:.85rem">'+
@@ -407,29 +420,58 @@
           });
         });
 
-        /* Logo upload. Reuses the photos storage bucket, then points the team
-           row at the resulting public URL. */
+        /* Logo upload. Reuses the photos storage bucket. The write goes to the
+           PARTNER when the team has one, which is what makes the same crest
+           appear on the charity page, the schedule and the standings. A team
+           with no partner behind it (a typed name) keeps the logo on itself. */
         slot.querySelectorAll('[data-logo]').forEach(function(input){
           input.addEventListener('change',function(){
             var f=input.files && input.files[0]; if(!f) return;
-            var id=input.closest('[data-team]').getAttribute('data-team');
+            var row=input.closest('[data-team]');
+            var id=row.getAttribute('data-team');
+            var org=row.getAttribute('data-org-id');
             if(f.size > 3*1024*1024){
+              input.value='';
               return msgBox.innerHTML=msg('err','That image is over 3MB. Crests only need to be small.');
             }
             msgBox.innerHTML=msg('warn','Uploading logo…');
             DSAPI.uploadPhoto(f)
-              .then(function(url){ return DSAPI.setTeamLogo(id, url); })
+              .then(function(url){
+                return org ? DSAPI.setOrgLogo(org, url) : DSAPI.setTeamLogo(id, url);
+              })
               .then(refresh)
               .catch(function(e){ msgBox.innerHTML=msg('err','Logo upload failed: '+DSUI.esc(e.message)); });
           });
         });
 
+        /* Clear the override first if there is one, so a season-only logo can
+           be undone without wiping the partner's. Only when there is no
+           override does this clear the partner. */
         slot.querySelectorAll('[data-logoclear]').forEach(function(b){
           b.addEventListener('click',function(){
-            var id=b.closest('[data-team]').getAttribute('data-team');
-            if(!confirm('Remove this logo? The team falls back to its built-in crest.')) return;
-            DSAPI.setTeamLogo(id, null).then(refresh)
-              .catch(function(e){ msgBox.innerHTML=msg('err',DSUI.esc(e.message)); });
+            var row=b.closest('[data-team]');
+            var id=row.getAttribute('data-team');
+            var org=row.getAttribute('data-org-id');
+            var t=teams.filter(function(x){ return x.id===id; })[0]||{};
+            var own=!!t.own_logo_url;
+            var warn = own
+              ? 'Remove the logo set for this season? The team goes back to the partner’s logo.'
+              : org
+                ? 'Remove this partner’s logo? It disappears from the Partners page and the '+
+                  'rest of the site too, and the team falls back to a letter tile.'
+                : 'Remove this logo? The team falls back to a letter tile.';
+            if(!confirm(warn)) return;
+            var p = (own || !org) ? DSAPI.setTeamLogo(id, null) : DSAPI.setOrgLogo(org, null);
+            p.then(refresh).catch(function(e){ msgBox.innerHTML=msg('err',DSUI.esc(e.message)); });
+          });
+        });
+
+        /* Name, cause, description, website and status all live on the partner
+           record, so send the owner there rather than duplicating the form. */
+        slot.querySelectorAll('[data-editorg]').forEach(function(b){
+          b.addEventListener('click',function(){
+            wantOrg(b.closest('[data-team]').getAttribute('data-org-id'));
+            tab='partners'; shell();
           });
         });
 
@@ -587,7 +629,7 @@
       '<div id="pc-list">'+
       teams.map(function(t){
         return '<div class="admin-item" data-id="'+DSUI.esc(t.id)+'">'+
-          (t.logo?'<img src="'+DSUI.srcAttr(t.logo)+'" alt="">':'<div></div>')+
+          crestTile(t.logo, t.name, 56)+
           '<div class="meta"><b>'+DSUI.esc(t.name)+
             (t.has_login
               ? ' <span class="pill pill-league">passcode set</span>'
@@ -857,6 +899,91 @@
   }
 
   /* ---------------- partners / organizations ---------------- */
+
+  /* A partner's logo is the single source of truth for its crest. Every page
+     resolves to it: the charity page, the schedule, the standings, and the
+     team list under Seasons. So it is uploaded here rather than typed as a
+     path, and nothing has to be pushed for a new one to appear. */
+  function crestTile(url, name, size){
+    var w = size || 76, h = Math.round(w * 0.76);
+    return url
+      ? '<img src="'+DSUI.srcAttr(url)+'" alt="" style="width:'+w+'px;height:'+h+
+        'px;object-fit:contain;background:#fff;border:1px solid var(--line-2);'+
+        'border-radius:var(--r-sm);padding:4px">'
+      : '<div class="logo-fallback" style="width:'+w+'px;height:'+h+'px;'+
+        'border-radius:var(--r-sm);font-size:1rem">'+DSUI.esc((name||'?').charAt(0))+'</div>';
+  }
+
+  function logoField(o){
+    return '<div class="field-row"><label>Logo</label>'+
+      '<input type="hidden" data-f="logo_url" value="'+DSUI.esc(o.logo_url||'')+'">'+
+      '<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'+
+        '<span data-logoprev>'+crestTile(o.logo_url, o.name)+'</span>'+
+        '<div>'+
+          '<div style="display:flex;gap:6px;flex-wrap:wrap">'+
+            '<label class="btn btn-outline btn-sm" style="cursor:pointer;margin:0">'+
+              (o.logo_url?'Replace logo':'Upload logo')+
+              '<input type="file" data-logoup accept="image/*" hidden></label>'+
+            (o.logo_url?'<button type="button" class="btn btn-outline btn-sm" data-logodel>Remove</button>':'')+
+          '</div>'+
+          '<p class="muted" style="font-size:.82rem;margin:6px 0 0;max-width:34ch">'+
+            'Used everywhere this partner appears. PNG or JPG, under 3MB.</p>'+
+        '</div>'+
+      '</div></div>';
+  }
+
+  /* Uploads go straight to storage. An existing partner is saved immediately so
+     the crest changes site-wide without waiting for Save; a partner being
+     created has no row yet, so the URL is held in the hidden field and written
+     when Create is pressed. */
+  function wireLogoField(card){
+    var id   = card.getAttribute('data-org');
+    var hid  = card.querySelector('[data-f="logo_url"]');
+    var prev = card.querySelector('[data-logoprev]');
+    var box  = card.querySelector('[data-omsg]');
+    function nameNow(){
+      var n = card.querySelector('[data-f="name"]');
+      return (n && n.value) || '?';
+    }
+    function apply(url){
+      hid.value = url || '';
+      prev.innerHTML = crestTile(url, nameNow());
+    }
+
+    var up = card.querySelector('[data-logoup]');
+    if(up) up.addEventListener('change',function(){
+      var f = up.files && up.files[0]; if(!f) return;
+      if(f.size > 3*1024*1024){
+        box.innerHTML = msg('err','That image is over 3MB. A crest only needs to be small.');
+        up.value=''; return;
+      }
+      box.innerHTML = msg('warn','Uploading logo…');
+      DSAPI.uploadPhoto(f)
+        .then(function(url){
+          apply(url);
+          if(!id) {
+            box.innerHTML = msg('ok','Logo ready. Press Create partner to save it.');
+            return;
+          }
+          return DSAPI.setOrgLogo(id, url).then(function(){
+            box.innerHTML = msg('ok','Logo saved. It now shows everywhere this partner appears.');
+          });
+        })
+        .catch(function(e){ box.innerHTML = msg('err','Logo upload failed: '+DSUI.esc(e.message)); });
+    });
+
+    var del = card.querySelector('[data-logodel]');
+    if(del) del.addEventListener('click',function(){
+      if(!confirm('Remove this logo? The partner falls back to a letter tile.')) return;
+      apply('');
+      del.remove();
+      if(!id){ box.innerHTML = msg('ok','Logo cleared.'); return; }
+      DSAPI.setOrgLogo(id, null)
+        .then(function(){ box.innerHTML = msg('ok','Logo removed.'); })
+        .catch(function(e){ box.innerHTML = msg('err',DSUI.esc(e.message)); });
+    });
+  }
+
   function orgForm(o){
     o = o || { id:'', name:'', short_name:'', cause:'', blurb:'', logo_url:'',
                website:'', legacy_url:'', status:'inactive', league:null };
@@ -876,7 +1003,7 @@
         '<textarea data-f="blurb" rows="5" placeholder="Full write-up" '+
         'style="width:100%;border:1px solid var(--line-2);border-radius:var(--r-sm);padding:12px 14px;'+
         'font-family:var(--body);font-size:1rem;color:var(--text)">'+DSUI.esc(o.blurb||'')+'</textarea></div>'+
-      inp('logo_url','Logo path','assets/logos/APS.jpg',o.logo_url)+
+      logoField(o)+
       inp('website','Their website','https://www.apsofdurham.org/',o.website)+
       '<div style="display:flex;gap:12px;flex-wrap:wrap">'+
         '<div class="field-row" style="flex:1;min-width:160px"><label>Status</label>'+
@@ -901,6 +1028,7 @@
   }
 
   function wireOrgForm(card, after){
+    wireLogoField(card);
     card.querySelector('[data-osave]').addEventListener('click',function(){
       var b=this, data={};
       card.querySelectorAll('[data-f]').forEach(function(el){ data[el.getAttribute('data-f')]=el.value.trim(); });
@@ -944,24 +1072,40 @@
       host.innerHTML=rows.map(function(o){
         var label={active:'Active',inactive:'Inactive',former:'Past'}[o.status];
         return '<div class="admin-item" data-open="'+DSUI.esc(o.id)+'">'+
-          (o.logo_url?'<img src="'+DSUI.srcAttr(o.logo_url)+'" alt="">':'<div></div>')+
+          crestTile(o.logo_url, o.name, 56)+
           '<div class="meta"><b>'+DSUI.esc(o.name)+'</b>'+
-          '<span>'+label+(o.league?' · '+o.league+' League':'')+' · '+DSUI.esc(o.cause||'')+'</span></div>'+
+          '<span>'+label+(o.league?' · '+o.league+' League':'')+
+            (o.logo_url?'':' · no logo')+' · '+DSUI.esc(o.cause||'')+'</span></div>'+
           '<button class="btn btn-outline btn-sm">Edit</button></div>'+
           '<div data-edit="'+DSUI.esc(o.id)+'" class="hide" style="margin:-4px 0 14px"></div>';
       }).join('');
 
+      function openRow(row){
+        var id=row.getAttribute('data-open');
+        var slot=host.querySelector('[data-edit="'+id+'"]');
+        if(!slot.classList.contains('hide')){ slot.classList.add('hide'); slot.innerHTML=''; return null; }
+        var o=rows.filter(function(x){return x.id===id;})[0];
+        slot.innerHTML=orgForm(o);
+        slot.classList.remove('hide');
+        wireOrgForm(slot.querySelector('[data-org]'), partnersPanel);
+        return slot;
+      }
+
       host.querySelectorAll('[data-open]').forEach(function(row){
-        row.querySelector('button').addEventListener('click',function(){
-          var id=row.getAttribute('data-open');
-          var slot=host.querySelector('[data-edit="'+id+'"]');
-          if(!slot.classList.contains('hide')){ slot.classList.add('hide'); slot.innerHTML=''; return; }
-          var o=rows.filter(function(x){return x.id===id;})[0];
-          slot.innerHTML=orgForm(o);
-          slot.classList.remove('hide');
-          wireOrgForm(slot.querySelector('[data-org]'), partnersPanel);
-        });
+        row.querySelector('button').addEventListener('click',function(){ openRow(row); });
       });
+
+      /* Arrived here from the Edit partner button on the Seasons tab. Open
+         that partner straight away rather than making the owner hunt for it
+         in a list of 29. */
+      if(openOrg){
+        var want=host.querySelector('[data-open="'+openOrg+'"]');
+        openOrg=null;
+        if(want){
+          var opened=openRow(want);
+          if(opened) opened.scrollIntoView({ behavior:'smooth', block:'center' });
+        }
+      }
     }).catch(function(e){ setHTML('org-list', msg('err',DSUI.esc(e.message))); });
   }
 
@@ -1012,7 +1156,9 @@
         var base=DS.byId[baseTeamId(r.id, season)];
         return { id:r.id, name:r.name, league:r.league,
                  short:(base&&base.short)||r.name,
-                 /* An uploaded logo wins over the data.js crest. */
+                 /* public_teams resolves the crest server side: the team's own
+                    override, else the partner's logo. data.js is only the
+                    offline fallback now. */
                  logo:r.logo_url||(base&&base.logo),
                  logoUploaded:!!r.logo_url,
                  has_login:!!r.has_login };

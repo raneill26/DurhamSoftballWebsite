@@ -12,7 +12,16 @@
   var CDN2 = 'assets/Photos/';
   var CHARITY_IMG = 'assets/charities/'; 
 
-  /* ---------- Teams ---------- */
+  /* ---------- Teams ----------
+     The logo paths below are an OFFLINE FALLBACK only. The live crest comes
+     from the database and is resolved server side, in this order:
+       1. teams.logo_url          a logo set for one season only
+       2. organizations.logo_url  the partner's logo, uploaded on the admin
+                                  Partners tab, which is what every page shows
+       3. the path here           only when the database cannot be reached
+     Editing a logo below changes nothing on the live site. Upload it in the
+     admin instead: Partners tab, or the Seasons tab team list, which writes to
+     the same partner record. */
   var TEAMS = [
     { id:'alp416', name:'American Legion Post 416',        short:'Am. Legion 416',   league:'A', logo:CDN+'ALP416.jpg',    url:'', site:'https://al416nc.wixsite.com/al416nc', cause:'Veteran services & military families',
       blurb:'As the only veterans’ service organization located in Research Triangle Park, American Legion Post 416 relentlessly champions veterans and military members, supports military families, and works hard to meet the unique needs of our community in the South Durham County / Northwest Wake County, North Carolina area.' },
@@ -239,7 +248,9 @@
         }
         if(r.name)     t.name = r.name;
         if(r.league)   t.league = r.league;
-        if(r.logo_url) t.logo = r.logo_url;   // uploaded logo wins
+        /* Already resolved by public_teams: the season override if there is
+           one, otherwise the partner's logo. Either way the database wins. */
+        if(r.logo_url) t.logo = r.logo_url;
       });
       return true;
     }).catch(function(){ return false; });
