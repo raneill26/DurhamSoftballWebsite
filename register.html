@@ -327,7 +327,28 @@
     var btn=document.getElementById('submit-btn');
     btn.disabled=true; btn.textContent='Saving…';
 
-    function finish(saved){
+    /* Attach the player to the checkout, so a payment reconciles itself.
+       Stripe only: PayPal.me ignores query parameters, and tacking them on
+       would just make the link look untrustworthy to the person clicking it.
+
+       client_reference_id comes back on the payment in the Stripe dashboard,
+       so "who is this $80 from" stops being a question. Stripe silently drops
+       a value containing anything but letters, numbers, dashes and
+       underscores, so strip rather than hope. A player id is a UUID and
+       survives this untouched; the strip is there for whatever the id format
+       becomes later. */
+    function buildPayUrl(base, playerId, email){
+      if(!base) return '';
+      if((DS_CONFIG.REGISTRATION_FEE_PROVIDER||'') !== 'stripe') return base;
+      var parts = [];
+      var ref = String(playerId||'').replace(/[^A-Za-z0-9_-]/g,'').slice(0,200);
+      if(ref) parts.push('client_reference_id=' + ref);
+      if(email) parts.push('prefilled_email=' + encodeURIComponent(email));
+      if(!parts.length) return base;
+      return base + (base.indexOf('?') > -1 ? '&' : '?') + parts.join('&');
+    }
+
+    function finish(saved, playerId){
       form.classList.add('hide');
       var done=document.getElementById('done-card');
       done.classList.remove('hide');
@@ -335,13 +356,31 @@
         ? '<strong>Waiver signed.</strong> A copy of what you agreed to is on file.'
         : '<strong>Not submitted.</strong> Sign-ups are not open yet, so nothing was saved. '+
           'Please come back when registration opens.';
-      var fee=DS_CONFIG.REGISTRATION_FEE_URL;
-      document.getElementById('fee-copy').textContent = fee
-        ? 'Your spot is held once the fee is paid. Every dollar goes into the season donation pool.'
-        : 'Payment details will follow once registration opens.';
+      var fee=buildPayUrl(DS_CONFIG.REGISTRATION_FEE_URL, playerId, data.email);
+      var amount=DS_CONFIG.REGISTRATION_FEE_AMOUNT||'';
+      var stripe=(DS_CONFIG.REGISTRATION_FEE_PROVIDER||'')==='stripe';
+      /* Say what the payment page cannot: that it opens elsewhere, that it is
+         not instant, and that leaving without paying loses nothing. People
+         abandon a checkout they were not expecting. */
+      /* Stripe carries the player's id on the link, so it knows who paid.
+         PayPal.me does not, which is the only reason that version has to ask
+         people to write their own name in the note. */
+      document.getElementById('fee-copy').innerHTML = !fee
+        ? 'Payment details will follow once registration opens.'
+        : 'Your spot is held once the '+DSUI.esc(amount)+' fee is paid. It opens in a new '+
+          'tab, so this page stays here. '+
+          (stripe ? '' : 'Put your name in the payment note so we can match it up. ')+
+          'You are registered either way, so paying later is fine.';
+      /* Both open in a new tab. The fee link used to replace this page, which
+         left the payer on PayPal with no way back and no confirmation that
+         their registration had saved. srcAttr rather than raw interpolation,
+         so a mistyped config value cannot become a javascript: URL. */
       document.getElementById('pay-row').innerHTML =
-        (fee?'<a class="btn btn-primary btn-lg" href="'+fee+'">Pay '+DSUI.esc(DS_CONFIG.REGISTRATION_FEE_LABEL)+'</a>':'')+
-        '<a class="btn btn-outline btn-lg" href="'+DS_CONFIG.DONATE_URL+'" target="_blank" rel="noopener">Add a donation</a>';
+        (fee?'<a class="btn btn-primary btn-lg" href="'+DSUI.srcAttr(fee)+'" '+
+             'target="_blank" rel="noopener noreferrer">Pay '+
+             DSUI.esc(DS_CONFIG.REGISTRATION_FEE_LABEL)+'</a>':'')+
+        '<a class="btn btn-outline btn-lg" href="'+DSUI.srcAttr(DS_CONFIG.DONATE_URL)+'" '+
+        'target="_blank" rel="noopener noreferrer">Add a donation</a>';
       window.scrollTo({top:0,behavior:'smooth'});
     }
 
@@ -375,7 +414,10 @@
                       .filter(function(c){ return c.checked; }).length;
 
     DSAPI.registerPlayer(data)
-      .then(function(){ finish(true); })
+      /* The player id comes back from register_player. It becomes the
+         client_reference_id on the Stripe link, which is what lets a payment
+         find its own registration. */
+      .then(function(playerId){ finish(true, playerId); })
       .catch(function(err){
         btn.disabled=false; btn.textContent='Sign waiver and continue';
         var m = (err && err.message) || '';

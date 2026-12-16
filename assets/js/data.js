@@ -126,7 +126,7 @@
   /* Teams playing this season, from the database when available. */
   function activeTeams(){
     if(DB_ORGS) return DB_ORGS.filter(function(o){ return o.isTeam; });
-    return TEAMS;
+    return teamList();
   }
 
   var STATUS_LABEL = {
@@ -224,33 +224,40 @@
 
   var SCHEDULE = buildSchedule();   // empty until loadSchedule() runs
 
-  /* Merge the season's teams from the database over the hardcoded list.
-     Two things this fixes: an uploaded logo wins over the data.js crest, and
-     a rolled-over season (whose team ids gained a season suffix) still finds
-     its teams, where before every lookup fell through to the raw id. */
+  /* The season's teams, once the database has answered. Null until then.
+
+     This REPLACES the built-in list rather than adding to it. An earlier
+     version pushed each row into TEAMS, which looked fine on the season whose
+     ids match data.js and doubled every team on a rolled-over season: the
+     hardcoded 'alp416' stayed in the array and 'alp416-2027-spring' was added
+     alongside it, so the standings listed all 20 charities twice. */
+  var DB_TEAMS = null;
+
+  /* What every list should iterate. The hardcoded TEAMS is a fallback for
+     when the database cannot be reached, never something to merge with. */
+  function teamList(){ return DB_TEAMS || TEAMS; }
+
   function loadTeams(season){
     if(!global.DSAPI || !global.DSAPI.configured() || !global.DSAPI.teams) {
       return Promise.resolve(false);
     }
     return global.DSAPI.teams(season).then(function(rows){
       if(!rows || !rows.length) return false;
-      rows.forEach(function(r){
-        var t = byId[r.id];
-        if(!t){
-          /* A team the database knows about and data.js does not. Inherit the
-             crest from the base id when this is a copied season. */
-          var base = byId[r.id.replace(/-[^-]+-[^-]+$/, '')] || {};
-          t = { id:r.id, name:r.name, short:base.short || r.name,
-                league:r.league, logo:base.logo, url:base.url, cause:base.cause,
-                blurb:base.blurb, site:base.site };
-          byId[r.id] = t;
-          TEAMS.push(t);
-        }
-        if(r.name)     t.name = r.name;
-        if(r.league)   t.league = r.league;
-        /* Already resolved by public_teams: the season override if there is
-           one, otherwise the partner's logo. Either way the database wins. */
-        if(r.logo_url) t.logo = r.logo_url;
+      DB_TEAMS = rows.map(function(r){
+        /* On a copied season the id gained a suffix, so fall back to the base
+           id for the things the database does not carry: short name, cause,
+           website. The crest is NOT taken from here. public_teams already
+           resolved it to the season override or the partner's logo. */
+        var base = byId[r.id] || byId[r.id.replace(/-[^-]+-[^-]+$/, '')] || {};
+        var t = { id:r.id, name:r.name || base.name, short:base.short || r.name,
+                  league:r.league || base.league, logo:r.logo_url || base.logo,
+                  url:base.url, cause:base.cause, blurb:base.blurb, site:base.site,
+                  orgId:r.org_id || null };
+        /* Register for lookup by id. The schedule and the attendance pages
+           resolve a game's home_team against this, and those ids are the
+           suffixed ones. Safe to add: byId is a lookup, not a list. */
+        byId[t.id] = t;
+        return t;
       });
       return true;
     }).catch(function(){ return false; });
@@ -308,13 +315,17 @@
 
   function computeStandings(results) {
     var rec = {};
-    TEAMS.forEach(function (t) { rec[t.id] = { w:0, l:0, t:0, rs:0, ra:0, form:[] }; });
+    var list = teamList();
+    list.forEach(function (t) { rec[t.id] = { w:0, l:0, t:0, rs:0, ra:0, form:[] }; });
 
     SCHEDULE.forEach(function (day) {
       day.games.forEach(function (g) {
         var res = results && results[g.id];
         if (!res) return;
         var h = rec[g.home], a = rec[g.away];
+        /* A fixture naming a team that is not in this season's list. Skip it
+           rather than throw, so one stale game cannot blank the standings. */
+        if (!h || !a) return;
         h.rs += res.home; h.ra += res.away;
         a.rs += res.away; a.ra += res.home;
         if (res.home > res.away)      { h.w++; a.l++; h.form.push('w'); a.form.push('l'); }
@@ -323,7 +334,7 @@
       });
     });
 
-    return TEAMS.map(function (team) {
+    return list.map(function (team) {
       var s = rec[team.id], gp = s.w + s.l + s.t;
       var pct = gp ? (s.w + s.t * 0.5) / gp : 0;
       var streak = { type:'-', n:0 };
@@ -366,7 +377,11 @@
     PHOTO_SEASONS: PHOTO_SEASONS,
     CHAMPIONS: CHAMPIONS,
     SEASON_ARCHIVE: SEASON_ARCHIVE,
+    /* TEAMS is the built-in fallback. For anything that renders a list of
+       this season's teams, call teamList() instead: on a rolled-over season
+       TEAMS still holds the old unsuffixed ids. */
     TEAMS: TEAMS,
+    teamList: teamList,
     PARTNERS: PARTNERS,
     allOrgs: allOrgs,
     activeTeams: activeTeams,

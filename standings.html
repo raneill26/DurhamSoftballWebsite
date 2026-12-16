@@ -51,18 +51,44 @@
 <script src="assets/js/site.js?v=t007207"></script>
 <script>
 (function(){
-  var state={league:'both',sortKey:'pct',sortDir:'desc',season:DS.SEASON_ARCHIVE[0].id};
+  /* The season list starts as the hardcoded archive in data.js and is replaced
+     by the database as soon as it answers. It used to be the hardcoded list
+     only, which is why a season created in the admin never appeared here: the
+     live season was 2027 Spring and this dropdown had never heard of it. */
+  var SEASONS = DS.SEASON_ARCHIVE.map(function(sn){
+    return { id:sn.id, label:sn.label, live:!!sn.live, loadable:!!sn.live,
+             standings:sn.standings, schedule:sn.schedule };
+  });
+
+  var state={league:'both',sortKey:'pct',sortDir:'desc',season:(SEASONS[0]||{}).id};
+
   var noticeIcon=document.querySelector('.notice span');
   if(noticeIcon) noticeIcon.innerHTML = DSUI.ICONS.info;
 
   var seasonSel=document.querySelector('[data-season]');
-  seasonSel.innerHTML=DS.SEASON_ARCHIVE.map(function(sn){
-    return '<option value="'+sn.id+'">'+DSUI.esc(sn.label)+(sn.live?'':' (archive)')+'</option>';
-  }).join('');
-  seasonSel.addEventListener('change',function(){state.season=this.value;render();});
+
+  function drawSeasons(){
+    seasonSel.innerHTML=SEASONS.map(function(sn){
+      return '<option value="'+DSUI.attr(sn.id)+'"'+(sn.id===state.season?' selected':'')+'>'+
+        DSUI.esc(sn.label)+(sn.live?'':(sn.loadable?'':' (archive)'))+'</option>';
+    }).join('');
+  }
+  drawSeasons();
+
+  /* Changing season reloads that season's games and teams. Before, it only
+     re-rendered, so every season drew whatever happened to be in memory. */
+  seasonSel.addEventListener('change',function(){
+    state.season=this.value;
+    var sn=currentSeason();
+    if(sn && sn.loadable){
+      DS.loadSchedule(state.season).then(function(){ render(); });
+    } else {
+      render();
+    }
+  });
 
   function currentSeason(){
-    return DS.SEASON_ARCHIVE.filter(function(sn){return sn.id===state.season;})[0];
+    return SEASONS.filter(function(sn){return sn.id===state.season;})[0] || SEASONS[0];
   }
 
   function render(){
@@ -70,7 +96,8 @@
     var notice=document.querySelector('.notice');
     var controls=document.querySelectorAll('[data-league]');
 
-    if(!sn.live){
+    if(!sn || !sn.loadable){
+      sn = sn || { label:'This season' };
       if(notice) notice.style.display='none';
       controls.forEach(function(c){ var g=c.closest('.seg'); if(g) g.style.display='none'; });
       document.getElementById('standings-out').innerHTML=
@@ -78,7 +105,7 @@
           '<h3 class="h-sm">'+DSUI.esc(sn.label)+' results are not imported yet</h3>'+
           '<p class="muted" style="margin:12px auto 20px;max-width:460px;font-size:.95rem">'+
             'Its results have not been brought across yet. Once they are, this season will show '+
-            'here the same way '+DS.SEASON_ARCHIVE[0].label+' does.</p>'+
+            'here the same way the current season does.</p>'+
           /* Only offer the links if that season actually has somewhere to
              point. The old WordPress pages went away with the domain. */
           (sn.standings||sn.schedule
@@ -100,7 +127,9 @@
     document.getElementById('standings-out').innerHTML = leagues.map(function(lg){
       var rows=all.filter(function(r){return r.team.league===lg;});
       return '<div data-host="'+lg+'">'+DSUI.standingsTable(rows,{
-        title: DS.SEASON.label+' - '+lg+' League', sortKey:state.sortKey, sortDir:state.sortDir
+        /* The selected season's label, not the config default. They are the
+           same only until someone rolls a new season over. */
+        title: sn.label+' - '+lg+' League', sortKey:state.sortKey, sortDir:state.sortDir
       })+'</div>';
     }).join('');
 
@@ -122,7 +151,39 @@
     });
   });
   render();
-  DS.loadSchedule().then(function(ok){ if(ok && document.getElementById('standings-out')) render(); });
+
+  /* Real seasons from the database replace the hardcoded archive, and the
+     live one becomes the default selection. Anything in the archive that the
+     database also knows about is dropped, so a season cannot appear twice. */
+  function adoptSeasons(rows){
+    if(!rows || !rows.length) return false;
+    var fromDb = rows.map(function(r){
+      return { id:r.id, label:r.label||r.id, live:!!r.is_current, loadable:true };
+    });
+    var known = {};
+    fromDb.forEach(function(s){ known[s.id]=true; });
+    SEASONS = fromDb.concat(SEASONS.filter(function(s){ return !known[s.id]; }));
+
+    var live = fromDb.filter(function(s){ return s.live; })[0];
+    state.season = (live || fromDb[0]).id;
+    drawSeasons();
+    return true;
+  }
+
+  function start(){
+    DS.loadSchedule(state.season).then(function(ok){
+      if(ok && document.getElementById('standings-out')) render();
+    });
+  }
+
+  if(DSAPI.configured()){
+    DSAPI.listSeasons()
+      .then(adoptSeasons)
+      .catch(function(){ return false; })
+      .then(start);
+  } else {
+    start();
+  }
 })();
 </script>
 </body>

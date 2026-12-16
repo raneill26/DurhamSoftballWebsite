@@ -51,9 +51,21 @@
 (function(){
   var state={league:'all',team:'all'};
   var sel=document.querySelector('[data-team-filter]');
-  sel.innerHTML='<option value="all">All teams</option>'+
-    DS.TEAMS.slice().sort(function(a,b){return a.name.localeCompare(b.name);})
-      .map(function(t){return '<option value="'+t.id+'">'+DSUI.esc(t.name)+'</option>';}).join('');
+  /* Drawn twice: once now from the built-in list so the control is never
+     empty, and again once the season's teams arrive. It has to be redrawn,
+     because on a rolled-over season the real team ids carry a suffix and the
+     built-in ones would match no game in the schedule. */
+  function drawTeamFilter(){
+    var keep=sel.value;
+    sel.innerHTML='<option value="all">All teams</option>'+
+      DS.teamList().slice().sort(function(a,b){return a.name.localeCompare(b.name);})
+        .map(function(t){return '<option value="'+DSUI.attr(t.id)+'">'+DSUI.esc(t.name)+'</option>';}).join('');
+    /* Only restore a selection that still exists, otherwise the filter would
+       silently hide every game. */
+    sel.value = [].some.call(sel.options,function(o){return o.value===keep;}) ? keep : 'all';
+    state.team = sel.value;
+  }
+  drawTeamFilter();
 
   var jump=document.querySelector('[data-week-jump]');
   jump.addEventListener('change',function(){
@@ -142,7 +154,7 @@
   DS.loadSchedule().then(function(ok){
     var out=document.getElementById('schedule-out');
     if(!out) return;                       // page navigated away mid-request
-    if(ok && DS.SCHEDULE.length){ fillWeekJump(); render(); return; }
+    if(ok && DS.SCHEDULE.length){ drawTeamFilter(); fillWeekJump(); render(); return; }
     out.innerHTML =
       '<div class="card card-pad center">'+
         '<h3 class="h-sm">Schedule coming soon</h3>'+
