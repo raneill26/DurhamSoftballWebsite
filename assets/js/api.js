@@ -364,11 +364,29 @@
           'apikey': cfg.SUPABASE_ANON_KEY,
           'Authorization': 'Bearer ' + cfg.SUPABASE_ANON_KEY,
           'Content-Type': file.type || 'application/octet-stream',
-          'x-upsert': 'true'
+          /* No overwrite. There is deliberately no UPDATE policy on the bucket,
+             so upsert could only ever fail, and it would fail with a confusing
+             policy error instead of an honest name clash. The path carries a
+             timestamp, so a clash means the same file twice in one millisecond. */
+          'x-upsert': 'false'
         },
         body: file
       }).then(function (r) {
-        if (!r.ok) return r.text().then(function (t) { throw new Error('Upload failed: ' + t); });
+        if (!r.ok) {
+          return r.text().then(function (t) {
+            /* Storage speaks in policy terms. Translate the two that an admin
+               can actually hit into something that says what to do. */
+            if (/row-level security|Unauthorized|AccessDenied/i.test(t)) {
+              throw new Error('Upload was refused by the database. Run ' +
+                'supabase/fix_photo_upload.sql in the Supabase SQL editor.');
+            }
+            if (/mime type|size|too large|Payload/i.test(t)) {
+              throw new Error('That file was rejected. Photos must be JPEG, ' +
+                'PNG, WebP or GIF, and under 10 MB.');
+            }
+            throw new Error('Upload failed: ' + t);
+          });
+        }
         return base + '/storage/v1/object/public/photos/' + encodeURIComponent(path);
       });
     },

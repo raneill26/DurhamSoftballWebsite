@@ -236,8 +236,8 @@ begin
         'admin_available_orgs','admin_add_season_team','admin_add_team',
         'admin_set_team_league','admin_remove_season_team','admin_season_impact',
         'admin_delete_season','admin_save_org','admin_delete_org',
-        'admin_set_settings','admin_set_team_passcode','admin_set_team_logo',
-        'admin_rename_team'
+        'admin_set_setting','admin_set_team_passcode','admin_set_team_logo',
+        'admin_rename_team','admin_update_player'
       )
   loop
     execute format('grant execute on function %s to anon', r.sig);
