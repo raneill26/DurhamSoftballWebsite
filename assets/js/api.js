@@ -400,6 +400,96 @@
       });
     },
 
+    /* ---- group registration and checkout ---- */
+
+    /* Advisory price for a group of this size. The server prices it again
+       before anybody is charged, so a stale figure here is cosmetic. */
+    groupQuote: function (size) {
+      return rpc('group_quote', { p_sport: sport(), p_size: size })
+        .then(function (rows) { return (rows && rows[0]) || null; });
+    },
+
+    /* One call for solo and group alike: a solo signup is a group of one.
+       Deliberately sends no price and no season. Both are the server's. */
+    registerGroup: function (d) {
+      return rpc('register_group', {
+        p_sport: sport(),
+        p_payer: {
+          full_name: d.fullName, email: d.email, phone: d.phone || null,
+          gender: d.gender || null, shirt_size: d.shirtSize || null,
+          team_id: d.teamId || null, backup_team_id: d.backupTeamId || null
+        },
+        p_members: d.members || [],
+        p_signed_name: d.signedName,
+        p_consents: d.consents || 0,
+        p_signature_image: d.signatureImage || null
+      });
+    },
+
+    groupSummary: function (groupId) {
+      return rpc('group_summary', { p_group: groupId })
+        .then(function (rows) { return (rows && rows[0]) || null; });
+    },
+
+    /* Hands a group id to the Edge Function and gets a Stripe URL back. Note
+       what is NOT sent: no amount, no currency, no line items. The function
+       looks all of that up. A browser that can name its own price will. */
+    startCheckout: function (groupId) {
+      if (!configured()) return Promise.reject(new Error('NOT_CONFIGURED'));
+      var base = cfg.SUPABASE_URL.replace(/\/$/, '');
+      return fetch(base + '/functions/v1/create-checkout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': cfg.SUPABASE_ANON_KEY,
+          'Authorization': 'Bearer ' + cfg.SUPABASE_ANON_KEY
+        },
+        body: JSON.stringify({ group_id: groupId })
+      }).then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (body) {
+          if (!r.ok || !body || !body.url) {
+            throw new Error((body && body.error) || 'Checkout is unavailable (' + r.status + ')');
+          }
+          return body.url;
+        });
+      });
+    },
+
+    /* ---- the teammate waiver link ---- */
+    waiverInvite: function (token) {
+      return rpc('waiver_invite', { p_token: token })
+        .then(function (rows) { return (rows && rows[0]) || null; });
+    },
+    signWaiver: function (token, signedName, consents, signatureImage) {
+      return rpc('sign_waiver', { p_token: token, p_signed_name: signedName,
+        p_consents: consents || 0, p_signature_image: signatureImage || null });
+    },
+
+    groups: function (season) {
+      return withSeason(season, function (sn) {
+        return rpc('admin_groups', { p_token: adminToken(), p_season: sn });
+      });
+    },
+    tiers: function (season) {
+      return withSeason(season, function (sn) {
+        return rpc('admin_tiers', { p_token: adminToken(), p_season: sn });
+      });
+    },
+    saveTier: function (t) {
+      return withSeason(t.season_id, function (sn) {
+        return rpc('admin_save_tier', { p_token: adminToken(), p_id: t.id || null,
+          p_season: sn, p_min: t.min_players, p_max: t.max_players,
+          p_price_cents: t.price_cents, p_label: t.label });
+      });
+    },
+    deleteTier: function (id) { return rpc('admin_delete_tier', { p_token: adminToken(), p_id: id }); },
+    reissueWaiver: function (playerId) {
+      return rpc('admin_reissue_waiver', { p_token: adminToken(), p_player: playerId });
+    },
+    markGroupPaid: function (groupId, note) {
+      return rpc('admin_mark_group_paid', { p_token: adminToken(), p_group: groupId, p_note: note || null });
+    },
+
     registerPlayer: function (data) {
       /* Deliberately NOT sent any more: the season, the waiver version, the
          text hash and the user agent. The server decides all four. A browser

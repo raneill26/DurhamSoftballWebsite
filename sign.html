@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign your waiver | Durham Softball</title>
+<meta name="description" content="Sign the Durham Softball player liability waiver for the season you were registered for.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="assets/logos/DurhamSoftball.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/site.css?v=t007208">
+</head>
+<body>
+<div data-header="register.html"></div>
+<div class="page-head">
+  <img class="page-head-bg" src="assets/Photos/softball.jpg" alt="">
+  <div class="wrap">
+    <div class="crumb">Durham Softball</div>
+    <h1 class="h-lg">Sign your waiver</h1>
+    <p>Somebody registered you with their group. The fee is already covered. This is the one thing only you can do.</p>
+  </div>
+</div>
+
+<main class="section">
+  <div class="wrap wrap-narrow">
+    <div id="state"></div>
+
+    <form class="form-card hide" id="sign-form" novalidate>
+      <div id="who" class="form-msg ok" style="margin-bottom:20px"></div>
+
+      <h2 class="h-sm" style="margin-bottom:12px">Liability waiver</h2>
+      <p class="muted" style="font-size:.9rem;margin-bottom:12px">
+        Each statement below must be agreed to separately, the same as on the league's paper form.
+      </p>
+      <div class="waiver-box" id="waiver-text" tabindex="0"></div>
+      <div id="clause-checks"></div>
+
+      <div class="check-row">
+        <input type="checkbox" id="agree18" required>
+        <label for="agree18">
+          I am 18 years of age or older and am signing on my own behalf. I understand that typing my
+          name below is my electronic signature and is intended to have the same effect as signing on paper.
+        </label>
+      </div>
+
+      <div class="field-row">
+        <label>Signature</label>
+        <div class="sig-tabs" role="tablist">
+          <button type="button" role="tab" data-sig="draw" aria-selected="true">Draw</button>
+          <button type="button" role="tab" data-sig="type" aria-selected="false">Type</button>
+        </div>
+
+        <div data-sig-panel="draw">
+          <div class="sig-pad-wrap">
+            <canvas class="sig-pad" id="sig-pad"></canvas>
+            <div class="sig-baseline"></div>
+            <div class="sig-hint" id="sig-hint">Sign here with your finger or mouse</div>
+          </div>
+          <div class="sig-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="sig-clear">Clear</button>
+            <span class="hint" style="margin:0">Your drawn signature is saved with the waiver.</span>
+          </div>
+        </div>
+
+        <div data-sig-panel="type" class="hide">
+          <input type="text" id="signedNameTyped" class="sig-input" autocomplete="off"
+                 placeholder="Type your full name" style="width:100%">
+        </div>
+
+        <div class="field-row" style="margin-top:16px;margin-bottom:0">
+          <label for="signedName">Confirm your full name</label>
+          <input type="text" id="signedName" autocomplete="off" required>
+          <div class="hint" id="sig-date"></div>
+        </div>
+      </div>
+
+      <div id="msg"></div>
+
+      <button class="btn btn-primary btn-lg" type="submit" style="width:100%" id="submit-btn">
+        Sign waiver
+      </button>
+      <p class="muted" style="font-size:.82rem;margin-top:14px;text-align:center">
+        We store your name and the exact waiver text you agreed to. Nothing else, and nothing is shared.
+      </p>
+    </form>
+  </div>
+</main>
+<div data-footer></div>
+<script src="assets/js/config.js?v=t007208"></script>
+<script src="assets/js/data.js?v=t007208"></script>
+<script src="assets/js/api.js?v=t007208"></script>
+<script src="assets/js/site.js?v=t007208"></script>
+<script src="assets/js/waiver.js?v=t007208"></script>
+<script>
+(function(){
+  var stateBox=document.getElementById('state');
+  var form=document.getElementById('sign-form');
+  var msg=document.getElementById('msg');
+
+  function card(kind,title,body){
+    stateBox.innerHTML='<div class="form-card">'+
+      '<div class="form-msg '+kind+'" style="margin-bottom:14px"><strong>'+DSUI.esc(title)+'</strong></div>'+
+      '<p class="muted" style="font-size:.95rem;margin:0">'+body+'</p></div>';
+  }
+
+  function show(kind,text){
+    msg.innerHTML='<div class="form-msg '+kind+'" role="alert" tabindex="-1">'+text+'</div>';
+    var b=msg.firstChild;
+    if(b && b.scrollIntoView){ b.scrollIntoView({block:'center',behavior:'smooth'});
+      if(kind==='err') try{ b.focus(); }catch(e){} }
+  }
+
+  /* The token is the whole credential, so it is never written back into the
+     page, logged, or put anywhere it could be copied by accident. */
+  var token=new URLSearchParams(location.search).get('t')||'';
+  if(!/^[0-9a-f-]{36}$/i.test(token)){
+    card('err','This link is not complete',
+      'Check that you copied the whole link from your email. If it still does not work, '+
+      'email <a href="mailto:playncinc@gmail.com">playncinc@gmail.com</a> and we will send a new one.');
+    return;
+  }
+  if(!DSAPI.configured()){
+    card('warn','Not available right now',
+      'The league database is not reachable. Please try again shortly.');
+    return;
+  }
+
+  /* ---------------- waiver text ---------------- */
+  var box=document.getElementById('waiver-text');
+  function drawWaiver(w){
+    var intro   = w ? w.intro   : DS_WAIVER.intro;
+    var clauses = w ? w.clauses : DS_WAIVER.clauses;
+    box.innerHTML = '<p><strong>'+DSUI.esc(intro)+'</strong></p>'+
+      clauses.map(function(c,i){
+        return '<p><span class="clause-n">'+(i+1)+'.</span> '+DSUI.esc(c)+'</p>';
+      }).join('');
+    document.getElementById('clause-checks').innerHTML = clauses.map(function(c,i){
+      return '<div class="check-row">'+
+        '<input type="checkbox" id="c'+i+'" data-clause required>'+
+        '<label for="c'+i+'">I have read and agree to statement '+(i+1)+'.</label></div>';
+    }).join('');
+  }
+  drawWaiver(null);
+  if(DSAPI.waiver) DSAPI.waiver().then(function(w){ if(w) drawWaiver(w); }).catch(function(){});
+
+  /* ---------------- signature pad ---------------- */
+  var pad=document.getElementById('sig-pad');
+  var ctx=pad && pad.getContext ? pad.getContext('2d') : null;
+  var drawing=false, hasInk=false, last=null, sigMode='draw';
+
+  if(!ctx){
+    document.querySelector('[data-sig-panel="draw"]').classList.add('hide');
+    document.querySelector('[data-sig-panel="type"]').classList.remove('hide');
+    document.querySelector('[data-sig="draw"]').classList.add('hide');
+    sigMode='type';
+  }
+
+  function sizePad(){
+    if(!ctx) return;
+    var r=pad.getBoundingClientRect(), dpr=window.devicePixelRatio||1;
+    if(!r.width) return;
+    pad.width=Math.round(r.width*dpr); pad.height=Math.round(r.height*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.lineWidth=2.2; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.strokeStyle='#15202b';
+  }
+  function point(e){
+    var r=pad.getBoundingClientRect();
+    var t=e.touches&&e.touches[0];
+    return { x:(t?t.clientX:e.clientX)-r.left, y:(t?t.clientY:e.clientY)-r.top };
+  }
+  function start(e){ e.preventDefault(); drawing=true; last=point(e);
+    document.getElementById('sig-hint').classList.add('hide'); }
+  function move(e){
+    if(!drawing) return; e.preventDefault();
+    var p=point(e);
+    ctx.beginPath(); ctx.moveTo(last.x,last.y); ctx.lineTo(p.x,p.y); ctx.stroke();
+    last=p; hasInk=true;
+  }
+  function end(){ drawing=false; }
+  if(ctx){
+    sizePad();
+    window.addEventListener('resize',sizePad);
+    ['mousedown','touchstart'].forEach(function(t){ pad.addEventListener(t,start,{passive:false}); });
+    ['mousemove','touchmove'].forEach(function(t){ pad.addEventListener(t,move,{passive:false}); });
+    ['mouseup','mouseleave','touchend','touchcancel'].forEach(function(t){ pad.addEventListener(t,end); });
+    document.getElementById('sig-clear').addEventListener('click',function(){
+      ctx.clearRect(0,0,pad.width,pad.height); hasInk=false;
+      document.getElementById('sig-hint').classList.remove('hide');
+    });
+  }
+  document.querySelectorAll('[data-sig]').forEach(function(tab){
+    tab.addEventListener('click',function(){
+      sigMode=tab.getAttribute('data-sig');
+      document.querySelectorAll('[data-sig]').forEach(function(t){
+        t.setAttribute('aria-selected', String(t===tab));
+      });
+      document.querySelectorAll('[data-sig-panel]').forEach(function(p){
+        p.classList.toggle('hide', p.getAttribute('data-sig-panel')!==sigMode);
+      });
+      if(sigMode==='draw') sizePad();
+    });
+  });
+  document.getElementById('sig-date').textContent =
+    'Signing as of ' + new Date().toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});
+
+  /* ---------------- who is this ---------------- */
+  var myName='';
+  card('warn','Checking your link…','One moment.');
+
+  DSAPI.waiverInvite(token).then(function(inv){
+    if(!inv){
+      card('err','This link is not valid',
+        'It may have already been used, or the registration may have been removed. Email '+
+        '<a href="mailto:playncinc@gmail.com">playncinc@gmail.com</a> and we will sort it out.');
+      return;
+    }
+    if(inv.already_signed){
+      card('ok','Already signed',
+        'Nothing more to do. We have your waiver on file for '+DSUI.esc(inv.season_label)+
+        '. See you at the field.');
+      return;
+    }
+    myName=inv.full_name;
+    stateBox.innerHTML='';
+    form.classList.remove('hide');
+    document.getElementById('who').innerHTML=
+      'Signing as <strong>'+DSUI.esc(inv.full_name)+'</strong> for '+
+      DSUI.esc(inv.season_label)+'. If that is not you, do not sign: email '+
+      '<a href="mailto:playncinc@gmail.com">playncinc@gmail.com</a> instead.';
+    /* Prefill is a convenience, not an assertion. The server checks the typed
+       name against the registered one regardless of what is in this box. */
+    document.getElementById('signedName').value=inv.full_name;
+    if(ctx) sizePad();
+  }).catch(function(e){
+    card('err','Could not check your link', DSUI.esc(e.message||'Please try again shortly.'));
+  });
+
+  /* ---------------- submit ---------------- */
+  form.addEventListener('submit',function(e){
+    e.preventDefault();
+    msg.innerHTML='';
+    var signed=document.getElementById('signedName').value.trim();
+    var image=null;
+
+    if(sigMode==='draw'){
+      if(!hasInk) return show('err','Please draw your signature, or switch to Type.');
+      image=pad.toDataURL('image/png');
+    } else {
+      var typed=document.getElementById('signedNameTyped').value.trim();
+      if(typed.length<2) return show('err','Type your full name to sign, or switch to Draw.');
+      if(typed.replace(/\s+/g,' ').toLowerCase()!==signed.replace(/\s+/g,' ').toLowerCase())
+        return show('err','Your typed signature must match the name you confirmed below it.');
+    }
+    var unchecked=[].slice.call(document.querySelectorAll('[data-clause]')).filter(function(c){return !c.checked;});
+    if(unchecked.length) return show('err','You must agree to every statement in the waiver. '+
+      unchecked.length+' still unchecked.');
+    if(!document.getElementById('agree18').checked)
+      return show('err','You must confirm you are 18 or older and signing for yourself.');
+    if(signed.replace(/\s+/g,' ').toLowerCase()!==myName.replace(/\s+/g,' ').toLowerCase())
+      return show('err','The name under your signature must match the name you were registered '+
+        'under, <strong>'+DSUI.esc(myName)+'</strong>. If that name is wrong, email '+
+        '<a href="mailto:playncinc@gmail.com">playncinc@gmail.com</a> rather than signing as someone else.');
+
+    var consents=[].slice.call(document.querySelectorAll('[data-clause]'))
+                   .filter(function(c){ return c.checked; }).length;
+
+    var btn=document.getElementById('submit-btn');
+    btn.disabled=true; btn.textContent='Signing…';
+
+    DSAPI.signWaiver(token, signed, consents, image).then(function(){
+      form.classList.add('hide');
+      card('ok','Waiver signed',
+        'That is everything. Your spot is confirmed and the fee was covered by whoever '+
+        'registered your group. The schedule goes up before the season starts.');
+      window.scrollTo({top:0,behavior:'smooth'});
+    }).catch(function(err){
+      btn.disabled=false; btn.textContent='Sign waiver';
+      var m=(err&&err.message)||'';
+      if(/already signed|not valid/i.test(m)){
+        form.classList.add('hide');
+        card('ok','Already signed','Looks like this one was signed already. Nothing more to do.');
+      } else {
+        show('err','Could not save your signature: '+DSUI.esc(m));
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>

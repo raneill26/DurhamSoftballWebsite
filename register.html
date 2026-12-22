@@ -35,6 +35,16 @@
     <div id="reg-closed" class="hide"></div>
 
     <form class="form-card" id="reg-form" novalidate>
+      <h2 class="h-sm" style="margin-bottom:10px">Who is signing up</h2>
+      <p class="muted" style="font-size:.9rem;margin-bottom:14px">
+        Signing up together keeps you on the same team and lowers the price per player.
+        Team assignments always keep groups together, even over a charity preference.
+      </p>
+      <div class="seg" role="tablist" aria-label="Signup type" style="margin-bottom:26px">
+        <button type="button" role="tab" aria-selected="true" data-mode="solo">Just me</button>
+        <button type="button" role="tab" aria-selected="false" data-mode="group">Me and my group</button>
+      </div>
+
       <h2 class="h-sm" style="margin-bottom:18px">Your details</h2>
       <div class="field-row">
         <label for="fullName">Full name</label>
@@ -50,19 +60,47 @@
         <input type="tel" id="phone" name="phone" autocomplete="tel">
       </div>
       <div class="field-row">
-        <label for="teamId">Preferred team</label>
+        <label for="teamId">Preferred charity</label>
         <select class="field" id="teamId" style="width:100%"></select>
         <div class="hint">The league balances teams and will confirm where you end up.</div>
       </div>
       <div class="field-row">
-        <label for="shirtSize">Shirt size</label>
+        <label for="backupTeamId">Backup charity</label>
+        <select class="field" id="backupTeamId" style="width:100%"></select>
+        <div class="hint">Used when your first choice is full.</div>
+      </div>
+      <div class="field-row">
+        <label for="gender">Division</label>
+        <select class="field" id="gender" style="width:100%" required>
+          <option value="">Choose one</option>
+          <option>Male</option>
+          <option>Female</option>
+        </select>
+        <div class="hint">The league is co-ed, so rosters are balanced across both.</div>
+      </div>
+      <div class="field-row">
+        <label for="shirtSize">Jersey size</label>
         <select class="field" id="shirtSize" style="width:100%" required>
           <option value="">Choose a size</option>
           <option>XS</option><option>S</option><option>M</option><option>L</option>
-          <option>XL</option><option>2XL</option><option>3XL</option>
+          <option>XL</option><option>2XL</option><option>3XL</option><option>4XL</option>
         </select>
         <div class="hint">Every player gets a custom jersey.</div>
       </div>
+
+      <!-- Group mode only. Hidden for a solo signup rather than removed, so
+           switching back and forth does not lose what was typed. -->
+      <div id="group-panel" class="hide">
+        <h2 class="h-sm" style="margin:30px 0 8px">Your teammates</h2>
+        <p class="muted" style="font-size:.9rem;margin-bottom:14px">
+          Add everyone you want to play with. You pay for the whole group now, and each
+          of them gets their own link to sign the waiver. You cannot sign it for them.
+        </p>
+        <div id="mates"></div>
+        <button type="button" class="btn btn-outline btn-sm" id="add-mate">Add a teammate</button>
+      </div>
+
+      <div id="price-box" style="margin-top:26px"></div>
 
       <h2 class="h-sm" style="margin:30px 0 14px">Liability waiver</h2>
       <p class="muted" style="font-size:.9rem;margin-bottom:12px">
@@ -175,11 +213,123 @@
       });
   }
 
-  // team dropdown from the live 2026 roster
+  /* Preferred team, from the LIVE season.
+
+     Drawn twice: once now so the control is never empty, and again once the
+     season's teams arrive. The redraw matters. This used to read the
+     hardcoded data.js list only, whose ids lose their season suffix after a
+     rollover, and the server checks that a preferred team belongs to the open
+     season. So picking a team got the whole registration rejected, and the
+     only sign-up that worked was Free Agent. */
   var teamSel=document.getElementById('teamId');
-  teamSel.innerHTML='<option value="">Free Agent</option>'+
-    DS.activeTeams().slice().sort(function(a,b){return a.name.localeCompare(b.name);})
-      .map(function(t){return '<option value="'+t.id+'">'+DSUI.esc(t.name)+' ('+t.league+')</option>';}).join('');
+  var backupSel=document.getElementById('backupTeamId');
+  function fill(sel, blankLabel){
+    var keep=sel.value;
+    sel.innerHTML='<option value="">'+blankLabel+'</option>'+
+      DS.teamList().slice().sort(function(a,b){return a.name.localeCompare(b.name);})
+        .map(function(t){return '<option value="'+DSUI.attr(t.id)+'">'+DSUI.esc(t.name)+
+          (t.league?' ('+DSUI.esc(t.league)+')':'')+'</option>';}).join('');
+    /* Only restore a choice that still exists, so nobody is left holding a
+       team id the server will refuse. */
+    sel.value=[].some.call(sel.options,function(o){return o.value===keep;})?keep:'';
+  }
+  function drawTeams(){
+    fill(teamSel,'Free Agent');
+    fill(backupSel,'No backup');
+  }
+  drawTeams();
+  if(DSAPI.configured()) DS.loadTeams().then(function(ok){ if(ok) drawTeams(); });
+
+  /* ---------------- group mode ---------------- */
+  var mode='solo';
+  var SIZES=['XS','S','M','L','XL','2XL','3XL','4XL'];
+  var matesHost=document.getElementById('mates');
+  var groupPanel=document.getElementById('group-panel');
+  var priceBox=document.getElementById('price-box');
+
+  document.querySelectorAll('[data-mode]').forEach(function(b){
+    b.addEventListener('click',function(){
+      document.querySelectorAll('[data-mode]').forEach(function(o){o.setAttribute('aria-selected','false');});
+      b.setAttribute('aria-selected','true');
+      mode=b.getAttribute('data-mode');
+      groupPanel.classList.toggle('hide', mode!=='group');
+      if(mode==='group' && !matesHost.children.length) addMate();
+      quote();
+    });
+  });
+
+  function mateRow(i){
+    return '<div class="form-card" data-mate style="padding:16px;margin-bottom:12px">'+
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">'+
+        '<b style="font-size:.95rem">Teammate '+(i+1)+'</b>'+
+        '<button type="button" class="btn btn-outline btn-sm" data-drop style="color:var(--loss)">Remove</button>'+
+      '</div>'+
+      '<div class="field-row" style="margin-bottom:10px"><label>Full name</label>'+
+        '<input type="text" data-m-name style="width:100%"></div>'+
+      '<div class="field-row" style="margin-bottom:10px"><label>Email</label>'+
+        '<input type="email" data-m-email style="width:100%">'+
+        '<div class="hint">Their waiver link goes here. It has to be their own address.</div></div>'+
+      '<div class="field-row" style="margin-bottom:10px"><label>Division</label>'+
+        '<select class="field" data-m-gender style="width:100%">'+
+          '<option value="">Choose one</option><option>Male</option><option>Female</option>'+
+        '</select></div>'+
+      '<div class="field-row" style="margin-bottom:0"><label>Jersey size</label>'+
+        '<select class="field" data-m-shirt style="width:100%">'+
+          '<option value="">Choose a size</option>'+
+          SIZES.map(function(s){return '<option>'+s+'</option>';}).join('')+
+        '</select></div>'+
+    '</div>';
+  }
+
+  function renumber(){
+    [].forEach.call(matesHost.querySelectorAll('[data-mate] b'),function(b,i){
+      b.textContent='Teammate '+(i+1);
+    });
+  }
+
+  function addMate(){
+    var wrap=document.createElement('div');
+    wrap.innerHTML=mateRow(matesHost.children.length);
+    var row=wrap.firstChild;
+    row.querySelector('[data-drop]').addEventListener('click',function(){
+      row.parentNode.removeChild(row); renumber(); quote();
+    });
+    matesHost.appendChild(row);
+    renumber(); quote();
+  }
+  document.getElementById('add-mate').addEventListener('click',addMate);
+
+  function mates(){
+    return [].map.call(matesHost.querySelectorAll('[data-mate]'),function(r){
+      function v(s){ var e=r.querySelector(s); return e?e.value.trim():''; }
+      return { full_name:v('[data-m-name]'), email:v('[data-m-email]'),
+               gender:v('[data-m-gender]'), shirt_size:v('[data-m-shirt]') };
+    });
+  }
+  function groupSize(){ return mode==='group' ? 1+mates().length : 1; }
+
+  function money(cents){ return '$'+(cents/100).toFixed(2); }
+
+  /* Advisory only. The server prices it again before anyone is charged, so a
+     stale or edited figure here cannot change what Stripe asks for. */
+  var quoteSeq=0;
+  function quote(){
+    var size=groupSize(), mine=++quoteSeq;
+    if(!DSAPI.configured() || !DSAPI.groupQuote){ priceBox.innerHTML=''; return; }
+    DSAPI.groupQuote(size).then(function(q){
+      if(mine!==quoteSeq || !q) return;      // a newer quote already landed
+      priceBox.innerHTML=
+        '<div class="form-card" style="padding:16px;background:var(--sand,#faf7f2)">'+
+          '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px">'+
+            '<div><b>'+DSUI.esc(q.label)+'</b>'+
+            '<div class="muted" style="font-size:.88rem">'+
+              size+(size===1?' player':' players')+' at '+money(q.price_cents)+' each</div></div>'+
+            '<div style="font-size:1.5rem;font-weight:700">'+money(q.total_cents)+'</div>'+
+          '</div>'+
+        '</div>';
+    }).catch(function(){ if(mine===quoteSeq) priceBox.innerHTML=''; });
+  }
+  quote();
 
   /* ---------------- signature pad ---------------- */
   var pad=document.getElementById('sig-pad');
@@ -263,6 +413,54 @@
       '</div></div>';
   }
 
+  /* Coming back from Stripe. success_url and cancel_url both land here, so
+     the form is replaced with the outcome rather than offering to register
+     the same person a second time. */
+  var qs=new URLSearchParams(location.search);
+  var backGroup=qs.get('group');
+  if(backGroup && (qs.get('paid')||qs.get('cancelled'))){
+    var paidBack=qs.get('paid')==='1';
+    document.getElementById('reg-form').classList.add('hide');
+    document.getElementById('done-card').classList.remove('hide');
+    document.getElementById('done-msg').innerHTML = paidBack
+      ? '<strong>Payment received.</strong> You are all set.'
+      : '<strong>Checkout cancelled.</strong> Nothing was charged.';
+    document.getElementById('fee-copy').textContent = paidBack
+      ? 'Loading your registration…'
+      : 'Your registration is still saved. You can pay any time before the season starts.';
+    document.getElementById('pay-row').innerHTML = paidBack ? '' :
+      '<button class="btn btn-primary btn-lg" id="retry-pay">Try again</button>';
+    var retry=document.getElementById('retry-pay');
+    if(retry) retry.addEventListener('click',function(){
+      var b=this; b.disabled=true; b.textContent='Opening checkout…';
+      DSAPI.startCheckout(backGroup).then(function(u){ location.href=u; })
+        .catch(function(e){ b.disabled=false; b.textContent='Try again'; alert(e.message); });
+    });
+
+    if(paidBack && DSAPI.configured()){
+      DSAPI.groupSummary(backGroup).then(function(g){
+        if(!g) return;
+        var out=g.waivers_outstanding||0;
+        document.getElementById('fee-copy').innerHTML =
+          '<strong>'+DSUI.esc(g.tier_label||'')+'</strong>, '+g.size+
+          (g.size===1?' player':' players')+'.'+
+          /* The webhook usually lands before they finish reading this, but it
+             is Stripe's to deliver, so never claim it has when it has not. */
+          (g.status==='paid'
+            ? ' Payment confirmed.'
+            : ' Stripe is still confirming, which can take a few seconds.')+
+          (out ? '<br><br>'+out+' teammate'+(out>1?'s':'')+' still need'+(out>1?'':'s')+
+                 ' to sign their own waiver. We are sending them a link. They cannot '+
+                 'play until it is signed, and you cannot sign it for them.'
+               : '');
+      }).catch(function(){
+        document.getElementById('fee-copy').textContent=
+          'Payment received. We will email your confirmation shortly.';
+      });
+    }
+    return;   // nothing else on this page applies to someone coming back
+  }
+
   if(DSAPI.configured()){
     DSAPI.getSettings().then(function(cfg){
       if(cfg.registration_open !== 'true') showClosed(cfg.registration_closed_message);
@@ -297,6 +495,8 @@
       phone:document.getElementById('phone').value.trim(),
       signedName:document.getElementById('signedName').value.trim(),
       teamId:document.getElementById('teamId').value||null,
+      backupTeamId:document.getElementById('backupTeamId').value||null,
+      gender:document.getElementById('gender').value||null,
       shirtSize:document.getElementById('shirtSize').value||null,
       signatureImage:null
     };
@@ -315,7 +515,33 @@
     var unchecked=[].slice.call(document.querySelectorAll('[data-clause]')).filter(function(c){return !c.checked;});
     if(unchecked.length) return show('err','You must agree to every statement in the waiver. '+
       unchecked.length+' still unchecked.');
-    if(!data.shirtSize) return show('err','Pick a shirt size.');
+    if(!data.shirtSize) return show('err','Pick a jersey size.');
+    if(!data.gender) return show('err','Pick a division.');
+    if(data.backupTeamId && data.backupTeamId===data.teamId)
+      return show('err','Your backup charity has to be different from your first choice.');
+
+    /* Check the group here rather than letting the server reject it. A group
+       is one insert: if any teammate is wrong the whole thing fails, and it is
+       much better to say which row than to hand back a database message. */
+    data.members = mode==='group' ? mates() : [];
+    if(mode==='group'){
+      if(!data.members.length)
+        return show('err','Add at least one teammate, or switch to <strong>Just me</strong>.');
+      var seen={}; seen[data.email.toLowerCase()]=1;
+      for(var i=0;i<data.members.length;i++){
+        var m=data.members[i], who='Teammate '+(i+1);
+        if(m.full_name.length<2) return show('err',who+' needs a full name.');
+        if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m.email))
+          return show('err',who+' ('+DSUI.esc(m.full_name)+') needs a valid email address.');
+        if(seen[m.email.toLowerCase()])
+          return show('err','The email <strong>'+DSUI.esc(m.email)+'</strong> is used twice. '+
+            'Each player needs their own, because that is where their waiver link goes.');
+        seen[m.email.toLowerCase()]=1;
+        if(!m.shirt_size) return show('err',who+' ('+DSUI.esc(m.full_name)+') needs a jersey size.');
+        if(!m.gender) return show('err',who+' ('+DSUI.esc(m.full_name)+') needs a division.');
+      }
+    }
+
     if(!document.getElementById('agree18').checked)
       return show('err','You must confirm you are 18 or older and signing for yourself.');
     if(data.signedName.length<2) return show('err','Confirm your full name under the signature.');
@@ -327,62 +553,60 @@
     var btn=document.getElementById('submit-btn');
     btn.disabled=true; btn.textContent='Saving…';
 
-    /* Attach the player to the checkout, so a payment reconciles itself.
-       Stripe only: PayPal.me ignores query parameters, and tacking them on
-       would just make the link look untrustworthy to the person clicking it.
-
-       client_reference_id comes back on the payment in the Stripe dashboard,
-       so "who is this $80 from" stops being a question. Stripe silently drops
-       a value containing anything but letters, numbers, dashes and
-       underscores, so strip rather than hope. A player id is a UUID and
-       survives this untouched; the strip is there for whatever the id format
-       becomes later. */
-    function buildPayUrl(base, playerId, email){
-      if(!base) return '';
-      if((DS_CONFIG.REGISTRATION_FEE_PROVIDER||'') !== 'stripe') return base;
-      var parts = [];
-      var ref = String(playerId||'').replace(/[^A-Za-z0-9_-]/g,'').slice(0,200);
-      if(ref) parts.push('client_reference_id=' + ref);
-      if(email) parts.push('prefilled_email=' + encodeURIComponent(email));
-      if(!parts.length) return base;
-      return base + (base.indexOf('?') > -1 ? '&' : '?') + parts.join('&');
-    }
-
-    function finish(saved, playerId){
+    function finish(saved, groupId){
       form.classList.add('hide');
       var done=document.getElementById('done-card');
       done.classList.remove('hide');
-      document.getElementById('done-msg').innerHTML = saved
-        ? '<strong>Waiver signed.</strong> A copy of what you agreed to is on file.'
-        : '<strong>Not submitted.</strong> Sign-ups are not open yet, so nothing was saved. '+
+      var feeCopy=document.getElementById('fee-copy');
+      var payRow=document.getElementById('pay-row');
+
+      if(!saved){
+        document.getElementById('done-msg').innerHTML =
+          '<strong>Not submitted.</strong> Sign-ups are not open yet, so nothing was saved. '+
           'Please come back when registration opens.';
-      var fee=buildPayUrl(DS_CONFIG.REGISTRATION_FEE_URL, playerId, data.email);
-      var amount=DS_CONFIG.REGISTRATION_FEE_AMOUNT||'';
-      var stripe=(DS_CONFIG.REGISTRATION_FEE_PROVIDER||'')==='stripe';
-      /* Say what the payment page cannot: that it opens elsewhere, that it is
-         not instant, and that leaving without paying loses nothing. People
-         abandon a checkout they were not expecting. */
-      /* Stripe carries the player's id on the link, so it knows who paid.
-         PayPal.me does not, which is the only reason that version has to ask
-         people to write their own name in the note. */
-      document.getElementById('fee-copy').innerHTML = !fee
-        ? 'Payment details will follow once registration opens.'
-        : 'Your spot is held once the '+DSUI.esc(amount)+' fee is paid. It opens in a new '+
-          'tab, so this page stays here. '+
-          (stripe ? '' : 'Put your name in the payment note so we can match it up. ')+
-          'You are registered either way, so paying later is fine.';
-      /* Both open in a new tab. The fee link used to replace this page, which
-         left the payer on PayPal with no way back and no confirmation that
-         their registration had saved. srcAttr rather than raw interpolation,
-         so a mistyped config value cannot become a javascript: URL. */
-      document.getElementById('pay-row').innerHTML =
-        (fee?'<a class="btn btn-primary btn-lg" href="'+DSUI.srcAttr(fee)+'" '+
-             'target="_blank" rel="noopener noreferrer">Pay '+
-             DSUI.esc(DS_CONFIG.REGISTRATION_FEE_LABEL)+'</a>':'')+
+        feeCopy.textContent='Payment details will follow once registration opens.';
+        payRow.innerHTML='';
+        window.scrollTo({top:0,behavior:'smooth'});
+        return;
+      }
+
+      var n=1+(data.members?data.members.length:0);
+      document.getElementById('done-msg').innerHTML =
+        '<strong>Waiver signed.</strong> A copy of what you agreed to is on file.'+
+        (n>1 ? ' Your '+(n-1)+' teammate'+(n>2?'s are':' is')+' registered too, and each '+
+               'gets their own link to sign.' : '');
+
+      feeCopy.innerHTML =
+        'Nothing is held until the fee is paid. '+
+        (n>1 ? 'You are paying for all '+n+' players at once. ' : '')+
+        'You are registered either way, so paying later is fine.'+
+        (n>1 ? ' Teammates do not need to pay anything.' : '');
+
+      payRow.innerHTML=
+        '<button class="btn btn-primary btn-lg" id="go-pay">Pay now</button>'+
         '<a class="btn btn-outline btn-lg" href="'+DSUI.srcAttr(DS_CONFIG.DONATE_URL)+'" '+
-        'target="_blank" rel="noopener noreferrer">Add a donation</a>';
+        'target="_blank" rel="noopener noreferrer">Add a donation</a>'+
+        '<div id="pay-msg" style="margin-top:14px;width:100%"></div>';
+
+      document.getElementById('go-pay').addEventListener('click',function(){
+        var b=this; b.disabled=true; b.textContent='Opening checkout…';
+        /* Same tab on purpose. Stripe sends them back to this page with
+           ?paid=1, so there is a way back, and a tab opened from inside an
+           async callback is what popup blockers eat. */
+        DSAPI.startCheckout(groupId).then(function(url){
+          window.location.href=url;
+        }).catch(function(e){
+          b.disabled=false; b.textContent='Pay now';
+          setHTML('pay-msg','<div class="form-msg err">Could not open checkout: '+
+            DSUI.esc(e.message)+'<br>Your registration is saved. Email '+
+            '<a href="mailto:playncinc@gmail.com">playncinc@gmail.com</a> and we will send '+
+            'you a payment link.</div>');
+        });
+      });
       window.scrollTo({top:0,behavior:'smooth'});
     }
+
+    function setHTML(id,html){ var e=document.getElementById(id); if(e) e.innerHTML=html; }
 
     // Registration window. Closed replaces the whole form with the league's message.
   function showClosed(text){
@@ -413,11 +637,10 @@
     data.consents = [].slice.call(document.querySelectorAll('[data-clause]'))
                       .filter(function(c){ return c.checked; }).length;
 
-    DSAPI.registerPlayer(data)
-      /* The player id comes back from register_player. It becomes the
-         client_reference_id on the Stripe link, which is what lets a payment
-         find its own registration. */
-      .then(function(playerId){ finish(true, playerId); })
+    /* One call for both modes. A solo signup is just a group of one, so there
+       is a single code path to the money rather than two that can drift. */
+    DSAPI.registerGroup(data)
+      .then(function(groupId){ finish(true, groupId); })
       .catch(function(err){
         btn.disabled=false; btn.textContent='Sign waiver and continue';
         var m = (err && err.message) || '';

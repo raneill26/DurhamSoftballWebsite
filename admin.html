@@ -80,7 +80,7 @@
   function shell(){
     root.innerHTML=
       '<div class="admin-tabs">'+
-        ['registration','rosters','results','photos','champions','seasons','schedule','partners','passcodes'].map(function(t){
+        ['registration','groups','rosters','results','photos','champions','seasons','schedule','partners','passcodes'].map(function(t){
           return '<button data-tab="'+t+'" aria-selected="'+(t===tab)+'">'+t+'</button>';
         }).join('')+
         '<span style="margin-left:auto"></span>'+
@@ -94,9 +94,9 @@
         tab=t; shell();
       });
     });
-    ({registration:registrationPanel,partners:partnersPanel,photos:photosPanel,schedule:schedulePanel,
-      results:resultsPanel,rosters:rostersPanel,champions:champsPanel,seasons:seasonsPanel,
-      passcodes:passPanel})[tab]();
+    ({registration:registrationPanel,groups:groupsPanel,partners:partnersPanel,photos:photosPanel,
+      schedule:schedulePanel,results:resultsPanel,rosters:rostersPanel,champions:champsPanel,
+      seasons:seasonsPanel,passcodes:passPanel})[tab]();
   }
 
   function panel(html){ setHTML('panel', html); }
@@ -781,10 +781,17 @@
 
   function loadRegs(){
     var host=document.getElementById('reg-table'); if(!host) return;
-    DSAPI.registrations().then(function(rows){
+    /* ensureTeams first. This used to read DS.activeTeams(), which in the
+       admin falls back to the hardcoded data.js list, so the Team dropdown
+       offered 'alp416' while the live season's team is 'alp416-2027-spring'.
+       Assigning then wrote a team id belonging to a DIFFERENT season: the
+       foreign key still passed, so it looked like it worked, and the player
+       simply never appeared on any roster. */
+    Promise.all([ensureTeams(), DSAPI.registrations()]).then(function(both){
+      var rows = both[1] || [];
       if(!rows.length){ host.innerHTML='<p class="muted">No sign-ups yet.</p>'; return; }
 
-      var teams = DS.activeTeams().slice().sort(function(a,b){return a.name.localeCompare(b.name);});
+      var teams = (ST.list||[]).slice().sort(function(a,b){return a.name.localeCompare(b.name);});
       function teamOpts(sel){
         return '<option value="">Unassigned</option>'+teams.map(function(t){
           return '<option value="'+t.id+'"'+(sel===t.id?' selected':'')+'>'+DSUI.esc(t.name)+'</option>';
@@ -896,6 +903,191 @@
         });
       });
     }).catch(function(e){ setHTML('reg-table', msg('err',DSUI.esc(e.message))); });
+  }
+
+  /* ---------------- groups and pricing ---------------- */
+
+  function money(c){ return '$'+((c||0)/100).toFixed(2); }
+
+  /* The waiver link a teammate signs on. Built from this page's own origin so
+     it works on GitHub Pages, on the custom domain, and locally, without a
+     configured base URL to get out of date. */
+  function signLink(token){
+    return location.origin +
+      location.pathname.replace(/[^/]*$/, '') + 'sign.html?t=' + token;
+  }
+
+  function groupsPanel(){
+    panel('<h2 class="h-sm" style="margin-bottom:10px">Pricing</h2>'+
+      '<p class="muted" style="font-size:.9rem;margin-bottom:14px">What a player pays, by how '+
+      'many sign up together. Editing a tier changes future checkouts only: a group already '+
+      'paid keeps the price it was charged.</p>'+
+      '<div id="tiers">Loading…</div>'+
+      '<h2 class="h-sm" style="margin:30px 0 10px">Groups</h2>'+
+      '<p class="muted" style="font-size:.9rem;margin-bottom:14px">Everyone who signed up '+
+      'together. Stripe marks a group paid on its own; the button is for cash, a check, or a comp. '+
+      'A teammate cannot play until they sign their own waiver, and nobody can sign it for them.</p>'+
+      '<div id="glist">Loading…</div>');
+    loadTiers();
+    loadGroups();
+  }
+
+  function loadTiers(){
+    var host=document.getElementById('tiers'); if(!host) return;
+    DSAPI.tiers().then(function(rows){
+      host.innerHTML=
+        '<table class="reg-table"><thead><tr>'+
+          '<th>Name</th><th>From</th><th>To</th><th>Per player</th><th>Groups</th><th></th>'+
+        '</tr></thead><tbody>'+
+        (rows||[]).map(function(t){
+          return '<tr data-t="'+DSUI.attr(t.id)+'">'+
+            '<td><input type="text" data-label value="'+DSUI.esc(t.label)+'" style="width:160px"></td>'+
+            '<td><input type="number" min="1" data-min value="'+(t.min_players)+'" style="width:70px"></td>'+
+            '<td><input type="number" min="1" data-max value="'+
+              (t.max_players==null?'':t.max_players)+'" placeholder="no limit" style="width:90px"></td>'+
+            '<td><input type="text" data-price value="'+((t.price_cents/100).toFixed(2))+'" style="width:80px"></td>'+
+            '<td class="muted">'+t.in_use+'</td>'+
+            '<td style="white-space:nowrap">'+
+              '<button class="btn btn-outline btn-sm" data-tsave>Save</button> '+
+              '<button class="btn btn-outline btn-sm" data-tdel style="color:var(--loss)">&times;</button>'+
+            '</td></tr>';
+        }).join('')+'</tbody></table>'+
+        '<div style="margin-top:12px"><button class="btn btn-outline btn-sm" id="tadd">Add a tier</button></div>'+
+        '<div id="tmsg" style="margin-top:12px"></div>';
+
+      function readRow(tr){
+        function v(s){ var e=tr.querySelector(s); return e?e.value.trim():''; }
+        var dollars=parseFloat(v('[data-price]'));
+        if(!isFinite(dollars)||dollars<0) throw new Error('Price must be a number.');
+        var max=v('[data-max]');
+        return { id:tr.getAttribute('data-t')||null,
+                 label:v('[data-label]'),
+                 min_players:parseInt(v('[data-min]'),10),
+                 max_players:max===''?null:parseInt(max,10),
+                 /* Round rather than truncate. 81.60 in float is 81.5999…, and
+                    Math.round keeps it 8160 cents instead of 8159. */
+                 price_cents:Math.round(dollars*100) };
+      }
+
+      host.querySelectorAll('tbody tr').forEach(function(tr){
+        tr.querySelector('[data-tsave]').addEventListener('click',function(){
+          var b=this; b.textContent='…';
+          try{
+            DSAPI.saveTier(readRow(tr))
+              .then(function(){ setHTML('tmsg', msg('ok','Saved.')); loadTiers(); })
+              .catch(function(e){ b.textContent='Save'; setHTML('tmsg', msg('err',DSUI.esc(e.message))); });
+          }catch(e){ b.textContent='Save'; setHTML('tmsg', msg('err',DSUI.esc(e.message))); }
+        });
+        tr.querySelector('[data-tdel]').addEventListener('click',function(){
+          if(!confirm('Delete this tier? Groups of that size will have no price until another covers them.')) return;
+          DSAPI.deleteTier(tr.getAttribute('data-t'))
+            .then(function(){ loadTiers(); })
+            .catch(function(e){ setHTML('tmsg', msg('err',DSUI.esc(e.message))); });
+        });
+      });
+
+      document.getElementById('tadd').addEventListener('click',function(){
+        DSAPI.saveTier({ id:null, label:'New tier', min_players:1, max_players:1, price_cents:8500 })
+          .then(loadTiers)
+          .catch(function(e){ setHTML('tmsg', msg('err',DSUI.esc(e.message)+
+            ' Set the range on an existing tier first, then add this one.')); });
+      });
+    }).catch(function(e){ setHTML('tiers', msg('err',DSUI.esc(e.message))); });
+  }
+
+  function loadGroups(){
+    var host=document.getElementById('glist'); if(!host) return;
+    DSAPI.groups().then(function(rows){
+      if(!rows || !rows.length){
+        host.innerHTML='<p class="muted">No sign-ups yet this season.</p>'; return;
+      }
+      var owed=rows.filter(function(g){return g.status!=='paid';}).length;
+      var out=rows.reduce(function(n,g){return n+(g.waivers_outstanding||0);},0);
+
+      host.innerHTML=
+        '<div class="toolbar" style="margin-bottom:12px"><span class="muted" style="font-size:.88rem">'+
+          rows.length+' group'+(rows.length===1?'':'s')+' &middot; '+
+          owed+' unpaid &middot; '+out+' waiver'+(out===1?'':'s')+' outstanding'+
+        '</span></div>'+
+        rows.map(function(g){
+          var members=g.members||[];
+          return '<div class="form-card" data-g="'+DSUI.attr(g.id)+'" style="margin-bottom:14px">'+
+            '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline">'+
+              '<div><b>'+DSUI.esc(g.payer_name)+'</b> '+
+                '<span class="muted" style="font-size:.88rem">'+DSUI.esc(g.payer_email)+'</span>'+
+                '<div class="muted" style="font-size:.88rem">'+g.size+
+                  (g.size===1?' player':' players')+' &middot; '+DSUI.esc(g.tier_label||'')+
+                  ' &middot; '+money(g.total_cents)+'</div></div>'+
+              '<div style="text-align:right">'+
+                '<span class="pill '+(g.status==='paid'?'pill-league':'pill-former')+'">'+
+                  DSUI.esc(g.status)+'</span>'+
+                (g.status!=='paid'
+                  ? '<div style="margin-top:8px"><button class="btn btn-outline btn-sm" data-gpaid>Mark paid</button></div>'
+                  : '')+
+              '</div>'+
+            '</div>'+
+            '<table class="reg-table" style="margin-top:12px"><tbody>'+
+            members.map(function(m){
+              return '<tr>'+
+                '<td>'+DSUI.esc(m.name)+'</td>'+
+                '<td class="muted">'+DSUI.esc(m.email||'')+'</td>'+
+                '<td class="muted">'+DSUI.esc(m.gender||'')+' '+DSUI.esc(m.shirt||'')+'</td>'+
+                '<td>'+(m.waiver_pending
+                  ? '<span class="pill pill-former">waiver due</span>'
+                  : '<span class="pill pill-league">signed</span>')+'</td>'+
+                '<td style="white-space:nowrap">'+
+                  (m.waiver_pending && m.waiver_token
+                    ? '<button class="btn btn-outline btn-sm" data-copy="'+DSUI.attr(signLink(m.waiver_token))+'">Copy link</button> '
+                    : '')+
+                  (m.waiver_pending
+                    ? '<button class="btn btn-outline btn-sm" data-reissue="'+DSUI.attr(m.id)+'">New link</button>'
+                    : '')+
+                '</td></tr>';
+            }).join('')+'</tbody></table>'+
+            '<div class="gmsg" style="margin-top:10px"></div>'+
+          '</div>';
+        }).join('');
+
+      host.querySelectorAll('[data-copy]').forEach(function(b){
+        b.addEventListener('click',function(){
+          var link=b.getAttribute('data-copy');
+          var note=b.closest('[data-g]').querySelector('.gmsg');
+          /* Clipboard access can be refused, and silently failing to copy a
+             link somebody is about to paste into an email is worse than
+             showing it. So show it either way. */
+          function fallback(){
+            note.innerHTML='<div class="form-msg warn" style="word-break:break-all">'+
+              'Copy this link:<br>'+DSUI.esc(link)+'</div>';
+          }
+          if(navigator.clipboard && navigator.clipboard.writeText){
+            navigator.clipboard.writeText(link).then(function(){
+              b.textContent='Copied';
+              setTimeout(function(){ b.textContent='Copy link'; },1500);
+            }).catch(fallback);
+          } else fallback();
+        });
+      });
+
+      host.querySelectorAll('[data-reissue]').forEach(function(b){
+        b.addEventListener('click',function(){
+          if(!confirm('Issue a new link? The old one stops working immediately.')) return;
+          DSAPI.reissueWaiver(b.getAttribute('data-reissue'))
+            .then(function(){ loadGroups(); })
+            .catch(function(e){ alert(e.message); });
+        });
+      });
+
+      host.querySelectorAll('[data-gpaid]').forEach(function(b){
+        b.addEventListener('click',function(){
+          var card=b.closest('[data-g]');
+          var note=prompt('Mark this group paid outside Stripe. How did they pay?','check');
+          if(note===null) return;
+          DSAPI.markGroupPaid(card.getAttribute('data-g'), note)
+            .then(function(){ loadGroups(); })
+            .catch(function(e){ alert(e.message); });
+        });
+      });
+    }).catch(function(e){ setHTML('glist', msg('err',DSUI.esc(e.message))); });
   }
 
   /* ---------------- partners / organizations ---------------- */
@@ -1138,7 +1330,13 @@
   /* A copied team keeps its original id with the season appended. Recovering
      the base id is what lets a new season inherit the short names and logos. */
   function baseTeamId(id, season){
-    if(!season) return id;
+    /* id can legitimately be null: a player who registered without picking a
+       preferred team has no team id at all. Reading .length off that is what
+       threw "Cannot read properties of null" on the Sign-ups tab, and only
+       once there were sign-ups, because an empty list never reaches here. */
+    if(id == null) return '';
+    id = String(id);
+    if(!season || !id) return id;
     var suffix='-'+season;
     return (id.length>suffix.length && id.slice(-suffix.length)===suffix)
       ? id.slice(0, -suffix.length) : id;
@@ -1181,6 +1379,9 @@
   /* Name for a team id, whichever season it belongs to. Falls through to
      data.js and then to the raw id, so a stale game is still readable. */
   function teamName(id){
+    /* No team is a normal state here, not a missing name. Return empty so the
+       caller's own "-" placeholder shows rather than the word null. */
+    if(id == null || id === '') return '';
     if(ST.byId[id]) return ST.byId[id].short;
     if(DS.byId[id]) return DS.byId[id].short;
     var b=DS.byId[baseTeamId(id, ST.season)];
@@ -1698,10 +1899,12 @@
 
   function loadRoster(){
     var host=document.getElementById('plist2'); if(!host) return;
-    DSAPI.listPlayers().then(function(rows){
+    /* Same fix as loadRegs: the live season's teams, not the data.js list. */
+    Promise.all([ensureTeams(), DSAPI.listPlayers()]).then(function(both){
+      var rows = both[1] || [];
       if(!rows.length){ host.innerHTML='<p class="muted">No players registered yet.</p>'; return; }
 
-      var teams=DS.activeTeams().slice().sort(function(a,b){return a.name.localeCompare(b.name);});
+      var teams=(ST.list||[]).slice().sort(function(a,b){return a.name.localeCompare(b.name);});
       var fsel=document.getElementById('ros-filter');
       if(fsel && !fsel.dataset.built){
         fsel.innerHTML='<option value="all">All players ('+rows.length+')</option>'+
