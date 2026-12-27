@@ -39,6 +39,7 @@
       <p class="muted" style="font-size:.9rem;margin-bottom:14px">
         Signing up together keeps you on the same team and lowers the price per player.
         Team assignments always keep groups together, even over a charity preference.
+        <a href="#price-box" id="see-pricing">See pricing</a>.
       </p>
       <div class="seg" role="tablist" aria-label="Signup type" style="margin-bottom:26px">
         <button type="button" role="tab" aria-selected="true" data-mode="solo">Just me</button>
@@ -310,26 +311,90 @@
 
   function money(cents){ return '$'+(cents/100).toFixed(2); }
 
-  /* Advisory only. The server prices it again before anyone is charged, so a
-     stale or edited figure here cannot change what Stripe asks for. */
-  var quoteSeq=0;
-  function quote(){
-    var size=groupSize(), mine=++quoteSeq;
-    if(!DSAPI.configured() || !DSAPI.groupQuote){ priceBox.innerHTML=''; return; }
-    DSAPI.groupQuote(size).then(function(q){
-      if(mine!==quoteSeq || !q) return;      // a newer quote already landed
-      priceBox.innerHTML=
-        '<div class="form-card" style="padding:16px;background:var(--sand,#faf7f2)">'+
-          '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px">'+
-            '<div><b>'+DSUI.esc(q.label)+'</b>'+
-            '<div class="muted" style="font-size:.88rem">'+
-              size+(size===1?' player':' players')+' at '+money(q.price_cents)+' each</div></div>'+
-            '<div style="font-size:1.5rem;font-weight:700">'+money(q.total_cents)+'</div>'+
-          '</div>'+
-        '</div>';
-    }).catch(function(){ if(mine===quoteSeq) priceBox.innerHTML=''; });
+  function range(t){
+    if(t.max_players==null) return t.min_players+'+ players';
+    if(t.max_players===t.min_players) return t.min_players===1 ? '1 player' : t.min_players+' players';
+    return t.min_players+'-'+t.max_players+' players';
   }
-  quote();
+
+  /* The whole table, with the row the group is currently in picked out, so
+     adding one more person visibly moves you into the next bracket instead of
+     quietly changing a number. Tiers are fetched once; the highlight is
+     recomputed locally, so typing does not hit the network.
+
+     Display only. The server prices the group again at checkout, so a stale
+     or edited figure here cannot change what Stripe asks for. */
+  var TIERS=null;
+
+  function tierFor(size){
+    if(!TIERS) return null;
+    var hit=TIERS.filter(function(t){
+      return size>=t.min_players && (t.max_players==null || size<=t.max_players);
+    });
+    return hit.length ? hit[hit.length-1] : null;
+  }
+
+  function quote(){
+    var size=groupSize();
+    if(!TIERS || !TIERS.length){ priceBox.innerHTML=''; return; }
+    var now=tierFor(size);
+
+    priceBox.innerHTML=
+      '<div class="form-card" style="padding:0;overflow:hidden">'+
+        '<div style="padding:16px 18px;border-bottom:1px solid var(--line-2)">'+
+          '<b>Pricing</b>'+
+          '<div class="muted" style="font-size:.88rem">The more of you sign up together, '+
+          'the less each player pays. The discount is applied automatically, so there is no '+
+          'code to remember.</div>'+
+        '</div>'+
+        '<table class="reg-table" style="margin:0"><tbody>'+
+        TIERS.map(function(t){
+          var on = now && t.min_players===now.min_players;
+          return '<tr'+(on?' style="background:rgba(193,86,47,.08)"':'')+'>'+
+            '<td style="'+(on?'font-weight:700':'')+'">'+DSUI.esc(t.label)+
+              (on?' <span class="pill pill-league">you</span>':'')+'</td>'+
+            '<td class="muted">'+range(t)+'</td>'+
+            '<td style="text-align:right;'+(on?'font-weight:700':'')+'">'+
+              money(t.price_cents)+' <span class="muted">each</span></td>'+
+          '</tr>';
+        }).join('')+
+        '</tbody></table>'+
+        (now
+          ? '<div style="padding:16px 18px;border-top:1px solid var(--line-2);display:flex;'+
+            'justify-content:space-between;align-items:baseline;gap:12px">'+
+              '<div><b>Your total</b><div class="muted" style="font-size:.88rem">'+
+                size+(size===1?' player':' players')+' at '+money(now.price_cents)+' each</div></div>'+
+              '<div style="font-size:1.5rem;font-weight:700">'+money(now.price_cents*size)+'</div>'+
+            '</div>'
+          : '')+
+      '</div>'+
+      /* Only worth saying when one more person actually saves money. */
+      nudge(size, now);
+  }
+
+  function nudge(size, now){
+    if(!now || mode!=='group') return '';
+    var next=TIERS.filter(function(t){ return t.min_players>size; })
+                  .sort(function(a,b){ return a.min_players-b.min_players; })[0];
+    if(!next || next.price_cents>=now.price_cents) return '';
+    var need=next.min_players-size;
+    return '<p class="muted" style="font-size:.88rem;margin:10px 2px 0">'+
+      need+' more player'+(need>1?'s':'')+' and everyone drops to '+
+      money(next.price_cents)+' each.</p>';
+  }
+
+  if(DSAPI.configured() && DSAPI.priceTiers){
+    DSAPI.priceTiers().then(function(rows){
+      TIERS=rows||[]; quote();
+    }).catch(function(){ TIERS=[]; });
+  }
+
+  /* The table sits mid-form, so the link scrolls rather than jumping and
+     leaving the reader unsure what moved. */
+  document.getElementById('see-pricing').addEventListener('click',function(e){
+    e.preventDefault();
+    priceBox.scrollIntoView({behavior:'smooth',block:'center'});
+  });
 
   /* ---------------- signature pad ---------------- */
   var pad=document.getElementById('sig-pad');

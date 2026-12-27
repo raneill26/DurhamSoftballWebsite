@@ -402,6 +402,13 @@
 
     /* ---- group registration and checkout ---- */
 
+    /* Every tier for the live season, so the page can show the whole table
+       and highlight where the group currently sits. Safe to publish: these
+       are the prices the league advertises. */
+    priceTiers: function () {
+      return rpc('public_tiers', { p_sport: sport() });
+    },
+
     /* Advisory price for a group of this size. The server prices it again
        before anybody is charged, so a stale figure here is cosmetic. */
     groupQuote: function (size) {
@@ -460,6 +467,26 @@
       return rpc('waiver_invite', { p_token: token })
         .then(function (rows) { return (rows && rows[0]) || null; });
     },
+    /* The open waiver page. No token: matching is by email, which is why the
+       page insists on the registration address. Returns {outcome, matched}. */
+    signWaiverOpen: function (d) {
+      return rpc('sign_waiver_open', {
+        p_sport: sport(),
+        p_full_name: d.fullName,
+        p_email: d.email,
+        p_is_substitute: !!d.isSubstitute,
+        p_signed_name: d.signedName,
+        p_consents: d.consents || 0,
+        p_signature_image: d.signatureImage || null
+      }).then(function (rows) { return (rows && rows[0]) || null; });
+    },
+
+    waiverOnly: function (season) {
+      return withSeason(season, function (sn) {
+        return rpc('admin_waiver_only', { p_token: adminToken(), p_season: sn });
+      });
+    },
+
     signWaiver: function (token, signedName, consents, signatureImage) {
       return rpc('sign_waiver', { p_token: token, p_signed_name: signedName,
         p_consents: consents || 0, p_signature_image: signatureImage || null });

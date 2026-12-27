@@ -927,9 +927,44 @@
       '<p class="muted" style="font-size:.9rem;margin-bottom:14px">Everyone who signed up '+
       'together. Stripe marks a group paid on its own; the button is for cash, a check, or a comp. '+
       'A teammate cannot play until they sign their own waiver, and nobody can sign it for them.</p>'+
-      '<div id="glist">Loading…</div>');
+      '<div id="glist">Loading…</div>'+
+      '<h2 class="h-sm" style="margin:30px 0 10px">Waivers without a registration</h2>'+
+      '<p class="muted" style="font-size:.9rem;margin-bottom:14px">Signed at '+
+      '<code>/waiver</code> by somebody with no paid registration under that email. '+
+      'Substitutes belong here. Anyone else either has not registered yet, or registered '+
+      'under a different address and needs joining up by hand.</p>'+
+      '<div id="wonly">Loading…</div>');
     loadTiers();
     loadGroups();
+    loadWaiverOnly();
+  }
+
+  function loadWaiverOnly(){
+    var host=document.getElementById('wonly'); if(!host) return;
+    DSAPI.waiverOnly().then(function(rows){
+      if(!rows || !rows.length){
+        host.innerHTML='<p class="muted">None. Every signed waiver matches a registration.</p>';
+        return;
+      }
+      var subs=rows.filter(function(r){return r.is_substitute;}).length;
+      host.innerHTML=
+        '<div class="toolbar" style="margin-bottom:12px"><span class="muted" style="font-size:.88rem">'+
+          rows.length+' signed &middot; '+subs+' substitute'+(subs===1?'':'s')+' &middot; '+
+          (rows.length-subs)+' unmatched</span></div>'+
+        '<table class="reg-table"><thead><tr>'+
+          '<th>Name</th><th>Email</th><th>Type</th><th>Signed</th>'+
+        '</tr></thead><tbody>'+
+        rows.map(function(r){
+          return '<tr>'+
+            '<td>'+DSUI.esc(r.full_name)+'</td>'+
+            '<td class="muted">'+DSUI.esc(r.email||'')+'</td>'+
+            '<td>'+(r.is_substitute
+              ? '<span class="pill pill-partner">substitute</span>'
+              : '<span class="pill pill-former">no registration</span>')+'</td>'+
+            '<td class="muted">'+DSUI.esc(String(r.signed_at||'').slice(0,10))+'</td>'+
+          '</tr>';
+        }).join('')+'</tbody></table>';
+    }).catch(function(e){ setHTML('wonly', msg('err',DSUI.esc(e.message))); });
   }
 
   function loadTiers(){

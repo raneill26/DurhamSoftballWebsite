@@ -55,7 +55,10 @@
       { label:'About us',      href:'about.html' },
       { label:'Rules',         href:'rules.html' },
       { label:'Directions',    href:'directions.html' },
-      { label:'Donation pool', href:'donations.html' }
+      { label:'Donation pool', href:'donations.html' },
+      /* Substitutes need this and never go near the register page, so it
+         cannot live only inside registration. */
+      { label:'Sign the waiver', href:'waiver.html' }
     ]}
   ];
 
@@ -145,7 +148,8 @@
             '<li><a href="photos.html">Photos</a></li>'+
             '<li><a href="champions.html">Champions</a></li>'+
             '<li><a href="rules.html">Rules</a></li>'+
-            '<li><a href="register.html">Register to play</a></li></ul></div>'+
+            '<li><a href="register.html">Register to play</a></li>'+
+            '<li><a href="waiver.html">Sign the waiver</a></li></ul></div>'+
           '<div><h4>About</h4><ul>'+
             '<li><a href="about.html">About Durham Softball</a></li>'+
             '<li><a href="donations.html">Donation pool</a></li>'+
