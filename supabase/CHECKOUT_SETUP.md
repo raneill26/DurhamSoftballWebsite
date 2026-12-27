@@ -66,7 +66,12 @@ Supabase dashboard > Edge Functions > Secrets:
 |---|---|
 | `STRIPE_SECRET_KEY` | `sk_test_...` for now |
 | `STRIPE_WEBHOOK_SECRET` | `whsec_...`, from step 5 |
-| `SITE_URL` | `https://durhamsoftball.com` |
+| `SITE_URL` | `https://raneill26.github.io/DurhamSoftballWebsite` until DNS cutover, see below |
+
+`SITE_URL` is only used to build Stripe's return URLs: after paying, people land on
+`SITE_URL/register.html?paid=1&group=...`. Point it at a domain the new site does not
+serve yet and the payer gets dropped on the old WordPress site, having paid, with no
+confirmation and no way back.
 
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected automatically.
 
@@ -157,6 +162,27 @@ Under ESIGN and UETA a signature has to be the signer's own act. A waiver the
 organiser clicked through on someone else's behalf is worth very little if
 anybody is ever hurt, which is the one situation it exists for. The Woo flow
 had the same shape, emailing the JotForm separately after rosters were set.
+
+---
+
+## At DNS cutover, do this
+
+When durhamsoftball.com starts pointing at GitHub Pages:
+
+1. Change the `SITE_URL` secret to `https://durhamsoftball.com`
+2. Redeploy both functions so they are certainly reading the new value:
+   ```bash
+   supabase functions deploy create-checkout
+   supabase functions deploy stripe-webhook --no-verify-jwt
+   ```
+3. Run one test checkout and confirm Stripe returns you to the new domain
+
+Miss step 1 and checkout keeps working, which is the problem: payments succeed and
+every payer is returned to a GitHub Pages URL instead of the league's own domain.
+Nothing errors, so nothing tells you.
+
+CORS needs no change. Both `raneill26.github.io` and `durhamsoftball.com` are already
+in `ALLOWED_ORIGINS` in `create-checkout`.
 
 ## Still to build
 

@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007207">
+<link rel="stylesheet" href="assets/css/site.css?v=t007208">
 </head>
 <body>
 <div data-header="register.html"></div>
@@ -71,13 +71,15 @@
         <div class="hint">Used when your first choice is full.</div>
       </div>
       <div class="field-row">
-        <label for="gender">Division</label>
+        <!-- Not called "Division": that already means A League and B League
+             everywhere else on this site. -->
+        <label for="gender">Roster balance</label>
         <select class="field" id="gender" style="width:100%" required>
           <option value="">Choose one</option>
           <option>Male</option>
           <option>Female</option>
         </select>
-        <div class="hint">The league is co-ed, so rosters are balanced across both.</div>
+        <div class="hint">The league is co-ed, so every roster is balanced across both.</div>
       </div>
       <div class="field-row">
         <label for="shirtSize">Jersey size</label>
@@ -175,11 +177,11 @@
 </main>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007207"></script>
-<script src="assets/js/data.js?v=t007207"></script>
-<script src="assets/js/api.js?v=t007207"></script>
-<script src="assets/js/site.js?v=t007207"></script>
-<script src="assets/js/waiver.js?v=t007207"></script>
+<script src="assets/js/config.js?v=t007208"></script>
+<script src="assets/js/data.js?v=t007208"></script>
+<script src="assets/js/api.js?v=t007208"></script>
+<script src="assets/js/site.js?v=t007208"></script>
+<script src="assets/js/waiver.js?v=t007208"></script>
 <script>
 (function(){
   var form=document.getElementById('reg-form');
@@ -270,7 +272,7 @@
       '<div class="field-row" style="margin-bottom:10px"><label>Email</label>'+
         '<input type="email" data-m-email style="width:100%">'+
         '<div class="hint">Their waiver link goes here. It has to be their own address.</div></div>'+
-      '<div class="field-row" style="margin-bottom:10px"><label>Division</label>'+
+      '<div class="field-row" style="margin-bottom:10px"><label>Roster balance</label>'+
         '<select class="field" data-m-gender style="width:100%">'+
           '<option value="">Choose one</option><option>Male</option><option>Female</option>'+
         '</select></div>'+
@@ -581,7 +583,7 @@
     if(unchecked.length) return show('err','You must agree to every statement in the waiver. '+
       unchecked.length+' still unchecked.');
     if(!data.shirtSize) return show('err','Pick a jersey size.');
-    if(!data.gender) return show('err','Pick a division.');
+    if(!data.gender) return show('err','Pick a roster balance option.');
     if(data.backupTeamId && data.backupTeamId===data.teamId)
       return show('err','Your backup charity has to be different from your first choice.');
 
@@ -603,7 +605,7 @@
             'Each player needs their own, because that is where their waiver link goes.');
         seen[m.email.toLowerCase()]=1;
         if(!m.shirt_size) return show('err',who+' ('+DSUI.esc(m.full_name)+') needs a jersey size.');
-        if(!m.gender) return show('err',who+' ('+DSUI.esc(m.full_name)+') needs a division.');
+        if(!m.gender) return show('err',who+' ('+DSUI.esc(m.full_name)+') needs a roster balance option.');
       }
     }
 
