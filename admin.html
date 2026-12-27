@@ -928,43 +928,150 @@
       'together. Stripe marks a group paid on its own; the button is for cash, a check, or a comp. '+
       'A teammate cannot play until they sign their own waiver, and nobody can sign it for them.</p>'+
       '<div id="glist">Loading…</div>'+
-      '<h2 class="h-sm" style="margin:30px 0 10px">Waivers without a registration</h2>'+
+      '<h2 class="h-sm" style="margin:30px 0 6px">Unmatched waivers</h2>'+
       '<p class="muted" style="font-size:.9rem;margin-bottom:14px">Signed at '+
-      '<code>/waiver</code> by somebody with no paid registration under that email. '+
-      'Substitutes belong here. Anyone else either has not registered yet, or registered '+
-      'under a different address and needs joining up by hand.</p>'+
-      '<div id="wonly">Loading…</div>');
+      '<code>/waiver</code> but not attached to anyone. A signature is always saved, '+
+      'so nothing here is lost, it just is not on a roster yet.</p>'+
+      '<div id="wsubs" style="margin-bottom:28px">Loading…</div>'+
+      '<div id="wopen">Loading…</div>');
     loadTiers();
     loadGroups();
-    loadWaiverOnly();
+    loadUnmatched();
   }
 
-  function loadWaiverOnly(){
-    var host=document.getElementById('wonly'); if(!host) return;
-    DSAPI.waiverOnly().then(function(rows){
-      if(!rows || !rows.length){
-        host.innerHTML='<p class="muted">None. Every signed waiver matches a registration.</p>';
-        return;
-      }
-      var subs=rows.filter(function(r){return r.is_substitute;}).length;
-      host.innerHTML=
-        '<div class="toolbar" style="margin-bottom:12px"><span class="muted" style="font-size:.88rem">'+
-          rows.length+' signed &middot; '+subs+' substitute'+(subs===1?'':'s')+' &middot; '+
-          (rows.length-subs)+' unmatched</span></div>'+
-        '<table class="reg-table"><thead><tr>'+
-          '<th>Name</th><th>Email</th><th>Type</th><th>Signed</th>'+
-        '</tr></thead><tbody>'+
-        rows.map(function(r){
-          return '<tr>'+
-            '<td>'+DSUI.esc(r.full_name)+'</td>'+
-            '<td class="muted">'+DSUI.esc(r.email||'')+'</td>'+
-            '<td>'+(r.is_substitute
-              ? '<span class="pill pill-partner">substitute</span>'
-              : '<span class="pill pill-former">no registration</span>')+'</td>'+
-            '<td class="muted">'+DSUI.esc(String(r.signed_at||'').slice(0,10))+'</td>'+
-          '</tr>';
-        }).join('')+'</tbody></table>';
-    }).catch(function(e){ setHTML('wonly', msg('err',DSUI.esc(e.message))); });
+  /* One fetch, two lists. Substitutes are not waiting to be matched to
+     anything, they are just people cleared to play, so they get a plain list
+     with no match box. Everybody else gets the search. */
+  function loadUnmatched(){
+    var subHost=document.getElementById('wsubs');
+    var openHost=document.getElementById('wopen');
+    if(!subHost || !openHost) return;
+
+    DSAPI.unmatchedWaivers().then(function(rows){
+      rows = rows || [];
+      var subs = rows.filter(function(r){ return r.is_substitute; });
+      var open = rows.filter(function(r){ return !r.is_substitute; });
+
+      subHost.innerHTML=
+        '<h3 class="h-sm" style="margin-bottom:6px">Substitutes <span class="muted" '+
+          'style="font-weight:400;font-size:.9rem">('+subs.length+')</span></h3>'+
+        '<p class="muted" style="font-size:.88rem;margin-bottom:10px">Cleared to fill in. '+
+        'No fee, no roster spot, nothing to match.</p>'+
+        (subs.length
+          ? '<table class="reg-table"><thead><tr><th>Name</th><th>Email</th>'+
+            '<th>Signed</th><th></th></tr></thead><tbody>'+
+            subs.map(function(r){
+              return '<tr>'+
+                '<td>'+DSUI.esc(r.full_name)+'</td>'+
+                '<td class="muted">'+DSUI.esc(r.email||'')+'</td>'+
+                '<td class="muted">'+DSUI.esc(String(r.signed_at||'').slice(0,10))+'</td>'+
+                '<td style="white-space:nowrap">'+
+                  '<button class="btn btn-outline btn-sm" data-wmatch="'+DSUI.attr(r.id)+'">Match anyway</button> '+
+                  '<button class="btn btn-outline btn-sm" data-wdel="'+DSUI.attr(r.id)+'" '+
+                    'style="color:var(--loss)">&times;</button>'+
+                '</td></tr>'+
+                '<tr class="hide" data-panel="'+DSUI.attr(r.id)+'"><td colspan="4"></td></tr>';
+            }).join('')+'</tbody></table>'
+          : '<p class="muted">None.</p>');
+
+      openHost.innerHTML=
+        '<h3 class="h-sm" style="margin-bottom:6px">Not a substitute <span class="muted" '+
+          'style="font-weight:400;font-size:.9rem">('+open.length+')</span></h3>'+
+        '<p class="muted" style="font-size:.88rem;margin-bottom:10px">Either they have not '+
+        'registered yet, which sorts itself out when they do, or they used a different '+
+        'email and need matching by hand.</p>'+
+        (open.length
+          ? '<table class="reg-table"><thead><tr><th>Name</th><th>Email</th>'+
+            '<th>Signed</th><th></th></tr></thead><tbody>'+
+            open.map(function(r){
+              return '<tr>'+
+                '<td>'+DSUI.esc(r.full_name)+
+                  (r.email_in_use?' <span class="pill pill-former">email in use</span>':'')+'</td>'+
+                '<td class="muted">'+DSUI.esc(r.email||'')+'</td>'+
+                '<td class="muted">'+DSUI.esc(String(r.signed_at||'').slice(0,10))+'</td>'+
+                '<td style="white-space:nowrap">'+
+                  '<button class="btn btn-outline btn-sm" data-wmatch="'+DSUI.attr(r.id)+'">Match</button> '+
+                  '<button class="btn btn-outline btn-sm" data-wdel="'+DSUI.attr(r.id)+'" '+
+                    'style="color:var(--loss)">&times;</button>'+
+                '</td></tr>'+
+                '<tr class="hide" data-panel="'+DSUI.attr(r.id)+'"><td colspan="4"></td></tr>';
+            }).join('')+'</tbody></table>'
+          : '<p class="muted">None. Every signature is attached to a player.</p>');
+
+      [subHost, openHost].forEach(wireUnmatched);
+    }).catch(function(e){
+      setHTML('wsubs', msg('err',DSUI.esc(e.message)));
+      setHTML('wopen','');
+    });
+  }
+
+  function wireUnmatched(host){
+    host.querySelectorAll('[data-wdel]').forEach(function(b){
+      b.addEventListener('click',function(){
+        if(!confirm('Delete this signature? The waiver evidence goes with it, and that '+
+                    'cannot be undone. Only do this for a duplicate or a test.')) return;
+        DSAPI.deleteWaiverSignature(b.getAttribute('data-wdel'))
+          .then(loadUnmatched).catch(function(e){ alert(e.message); });
+      });
+    });
+
+    host.querySelectorAll('[data-wmatch]').forEach(function(b){
+      b.addEventListener('click',function(){
+        var id=b.getAttribute('data-wmatch');
+        var panel=host.querySelector('[data-panel="'+id+'"]');
+        if(!panel) return;
+        if(!panel.classList.contains('hide')){ panel.classList.add('hide'); return; }
+        panel.classList.remove('hide');
+        panel.firstChild.innerHTML=
+          '<div style="padding:10px 0">'+
+            '<div class="field-row" style="margin:0 0 10px"><label>Search the player base</label>'+
+              '<input type="text" data-q placeholder="Name or email" style="width:100%"></div>'+
+            '<div data-results class="muted" style="font-size:.9rem">Type at least two letters.</div>'+
+          '</div>';
+
+        var q=panel.querySelector('[data-q]');
+        var out=panel.querySelector('[data-results]');
+        var seq=0;
+        q.focus();
+
+        function search(){
+          var term=q.value.trim(), mine=++seq;
+          if(term.length<2){ out.textContent='Type at least two letters.'; return; }
+          out.textContent='Searching…';
+          DSAPI.findPlayers(term).then(function(rows){
+            if(mine!==seq) return;          // a newer keystroke already won
+            if(!rows || !rows.length){ out.textContent='Nobody matches that.'; return; }
+            out.innerHTML=rows.map(function(p){
+              /* A player who already signed cannot take another signature, so
+                 the button is disabled rather than failing at the server. */
+              return '<div style="display:flex;justify-content:space-between;gap:10px;'+
+                'align-items:center;padding:6px 0;border-bottom:1px solid var(--line-2)">'+
+                '<div>'+DSUI.esc(p.full_name)+
+                  '<div class="muted" style="font-size:.85rem">'+DSUI.esc(p.email||'')+
+                  (p.team_id?' &middot; '+DSUI.esc(teamName(p.team_id)):'')+'</div></div>'+
+                (p.has_waiver
+                  ? '<span class="pill pill-league">already signed</span>'
+                  : '<button class="btn btn-outline btn-sm" data-pick="'+DSUI.attr(p.id)+'">Match</button>')+
+                '</div>';
+            }).join('');
+
+            out.querySelectorAll('[data-pick]').forEach(function(pb){
+              pb.addEventListener('click',function(){
+                pb.disabled=true; pb.textContent='…';
+                DSAPI.matchWaiver(id, pb.getAttribute('data-pick'))
+                  .then(loadUnmatched)
+                  .catch(function(e){ pb.disabled=false; pb.textContent='Match'; alert(e.message); });
+              });
+            });
+          }).catch(function(e){ if(mine===seq) out.textContent=e.message; });
+        }
+
+        var timer=null;
+        q.addEventListener('input',function(){
+          clearTimeout(timer); timer=setTimeout(search,250);
+        });
+      });
+    });
   }
 
   function loadTiers(){

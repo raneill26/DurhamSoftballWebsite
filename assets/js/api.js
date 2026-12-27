@@ -481,10 +481,24 @@
       }).then(function (rows) { return (rows && rows[0]) || null; });
     },
 
-    waiverOnly: function (season) {
+    unmatchedWaivers: function (season) {
       return withSeason(season, function (sn) {
-        return rpc('admin_waiver_only', { p_token: adminToken(), p_season: sn });
+        return rpc('admin_unmatched_waivers', { p_token: adminToken(), p_season: sn });
       });
+    },
+    findPlayers: function (q, season) {
+      return withSeason(season, function (sn) {
+        return rpc('admin_find_players', { p_token: adminToken(), p_season: sn, p_q: q });
+      });
+    },
+    matchWaiver: function (sigId, playerId) {
+      return rpc('admin_match_waiver', { p_token: adminToken(), p_sig: sigId, p_player: playerId });
+    },
+    unmatchWaiver: function (sigId) {
+      return rpc('admin_unmatch_waiver', { p_token: adminToken(), p_sig: sigId });
+    },
+    deleteWaiverSignature: function (sigId) {
+      return rpc('admin_delete_waiver_signature', { p_token: adminToken(), p_sig: sigId });
     },
 
     signWaiver: function (token, signedName, consents, signatureImage) {
