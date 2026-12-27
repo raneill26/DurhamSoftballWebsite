@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007210">
+<link rel="stylesheet" href="assets/css/site.css?v=t007211">
 <title>Durham Softball | Play Ball Y'all!</title>
 <meta name="description" content="Durham Softball funds twenty local non-profits through a co-ed adult softball league in Durham, NC. Over $70,000 raised since 2018.">
 </head>
@@ -160,10 +160,10 @@
 </section>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007210"></script>
-<script src="assets/js/data.js?v=t007210"></script>
-<script src="assets/js/api.js?v=t007210"></script>
-<script src="assets/js/site.js?v=t007210"></script>
+<script src="assets/js/config.js?v=t007211"></script>
+<script src="assets/js/data.js?v=t007211"></script>
+<script src="assets/js/api.js?v=t007211"></script>
+<script src="assets/js/site.js?v=t007211"></script>
 <script>
 (function(){
   document.getElementById('hero-bg').src = DS.HERO_PHOTO;
@@ -214,9 +214,17 @@
           'style="'+(o.partnerStatus==='active'?'':'background:rgba(255,255,255,.9)')+'">'+
           (o.partnerStatus==='active'?'Fielding a team':'Partner')+'</span>';
         /* Only print the blurb when there is one. Repeating the cause reads
-           as a bug, which is exactly what it was. */
+           as a bug, which is exactly what it was.
+
+           The paragraph is clamped to three lines in CSS, so longer ones end
+           in an ellipsis with no way to reach the rest. "Read more" picks up
+           exactly where that trail-off leaves you. */
+        var href = 'charity.html?id='+encodeURIComponent(o.id);
         var blurb = (o.blurb && o.blurb !== o.cause)
-          ? '<p class="spot-blurb">'+DSUI.esc(o.blurb)+'</p>' : '';
+          ? '<p class="spot-blurb">'+DSUI.esc(o.blurb)+'</p>'+
+            '<a class="spot-more" href="'+href+'">Read more about '+
+              DSUI.esc(o.short || o.name)+'</a>'
+          : '';
         return '<div class="spot-slide'+(i===0?' on':'')+'" data-slide="'+i+'">'+
           media+badge+
           '<div class="spot-text">'+
@@ -225,7 +233,7 @@
             blurb+
           '</div>'+
           '<div class="spot-foot">'+
-            '<a class="btn btn-primary btn-sm" href="charity.html?id='+encodeURIComponent(o.id)+'">Read about them</a>'+
+            '<a class="btn btn-primary btn-sm" href="'+href+'">Read about them</a>'+
           '</div>'+
         '</div>';
       }).join('');

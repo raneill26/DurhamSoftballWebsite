@@ -555,6 +555,13 @@ a.gc-team-name:hover{color:var(--clay)}
 .spot-cause{font-size:.92rem;color:var(--clay);margin-top:6px;font-weight:500}
 .spot-blurb{font-size:.9rem;color:var(--text-soft);line-height:1.6;margin-top:12px;min-height:4.8em;
   display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+/* Sits under the clamped blurb, so the ellipsis has somewhere to lead.
+   min-height on .spot-blurb keeps every slide the same height, which is why
+   this does not jump around as the carousel rotates. */
+.spot-more{display:inline-block;margin-top:8px;font-size:.88rem;font-weight:600;
+  color:var(--clay);text-decoration:none;border-bottom:1px solid transparent}
+.spot-more:hover,.spot-more:focus-visible{border-bottom-color:currentColor}
+.spot-more::after{content:" \2192";font-weight:400}
 .spot-foot{display:flex;align-items:center;gap:12px;padding:0 22px 20px}
 .spot-foot .btn{flex:1}
 .spot-dots{display:flex;gap:6px;justify-content:center;padding:0 22px 18px;flex-wrap:wrap}
