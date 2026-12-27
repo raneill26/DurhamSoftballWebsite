@@ -723,8 +723,9 @@
       '<div class="form-card" style="margin-top:26px;border-color:#E8C9C5">'+
         '<h3 class="h-sm" style="margin-bottom:8px">Clear the player base</h3>'+
         '<p class="muted" style="font-size:.9rem;margin-bottom:14px">Wipes every player in the current '+
-        'season, with their waivers, payment status and attendance. Season reset basically. '+
-        'Teams, games and results are untouched.</p>'+
+        'season, with their waivers, payment status, attendance, <strong>registration groups and '+
+        'signed waivers</strong>. Season reset basically. Teams, games and results are untouched. '+
+        'Payments themselves stay in Stripe, which is the copy that counts if anyone asks.</p>'+
         '<div class="field-row"><label>Type CLEAR to confirm</label><input type="text" id="clr"></div>'+
         '<button class="btn btn-outline btn-sm" id="clrgo" style="color:var(--loss)">Clear players</button>'+
         '<div id="clrmsg" style="margin-top:12px"></div>'+
@@ -733,10 +734,25 @@
     document.getElementById('clrgo').addEventListener('click',function(){
       var v=document.getElementById('clr').value.trim();
       if(v!=='CLEAR') return setHTML('clrmsg', msg('err','Type CLEAR exactly to confirm.'));
-      if(!confirm('Delete every player in the live season? This cannot be undone.')) return;
-      DSAPI.clearPlayers(null,v)
-        .then(function(n){ setHTML('clrmsg', msg('ok',n+' players removed.')); loadRegs(); })
-        .catch(function(e){ setHTML('clrmsg', msg('err',DSUI.esc(e.message))); });
+
+      /* Count the paid groups BEFORE asking, and name the number. "This cannot
+         be undone" is easy to click through; "3 paid groups" is not. */
+      DSAPI.groups().then(function(gs){
+        var paid=(gs||[]).filter(function(g){ return g.status==='paid'; }).length;
+        var warn='Delete every player in the live season, plus all registration groups '+
+                 'and signed waivers? This cannot be undone.';
+        if(paid) warn += '\n\n'+paid+' group'+(paid>1?'s have':' has')+' already PAID. '+
+                 'Deleting '+(paid>1?'them':'it')+' removes the league\'s record of that '+
+                 'payment. Stripe keeps its own.';
+        if(!confirm(warn)) return;
+        return DSAPI.clearPlayers(null,v).then(function(r){
+          r = r || {};
+          setHTML('clrmsg', msg('ok',
+            (r.players||0)+' players, '+(r.groups||0)+' groups and '+
+            (r.signatures||0)+' signatures removed.'));
+          loadRegs();
+        });
+      }).catch(function(e){ setHTML('clrmsg', msg('err',DSUI.esc(e.message))); });
     });
 
     loadRegToggle();
