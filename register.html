@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007208">
+<link rel="stylesheet" href="assets/css/site.css?v=t007209">
 </head>
 <body>
 <div data-header="register.html"></div>
@@ -19,7 +19,9 @@
   <div class="wrap">
     <div class="crumb">Play this season</div>
     <h1 class="h-lg">Register</h1>
-    <p>Every player completes the liability waiver for 2026, even if you played in 2025.</p>
+    <!-- Deliberately not naming a year. This said "2026" while the live
+         season was 2027-spring, and a hardcoded year is wrong every rollover. -->
+    <p>Every player completes the liability waiver for the current season, even if you played last season.</p>
   </div>
 </div>
 
@@ -166,7 +168,9 @@
 
     <div class="form-card hide" id="done-card">
       <div class="form-msg ok" id="done-msg"></div>
-      <h2 class="h-sm" style="margin-bottom:12px">Last step: registration fee</h2>
+      <!-- Reworded once the fee is paid. Leaving "Last step" above a receipt
+           reads as though something is still owed. -->
+      <h2 class="h-sm" style="margin-bottom:12px" id="done-head">Last step: registration fee</h2>
       <p class="muted" style="font-size:.95rem;margin-bottom:20px" id="fee-copy"></p>
       <div class="btn-row" id="pay-row"></div>
       <p class="muted" style="font-size:.82rem;margin-top:18px">
@@ -177,11 +181,11 @@
 </main>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007208"></script>
-<script src="assets/js/data.js?v=t007208"></script>
-<script src="assets/js/api.js?v=t007208"></script>
-<script src="assets/js/site.js?v=t007208"></script>
-<script src="assets/js/waiver.js?v=t007208"></script>
+<script src="assets/js/config.js?v=t007209"></script>
+<script src="assets/js/data.js?v=t007209"></script>
+<script src="assets/js/api.js?v=t007209"></script>
+<script src="assets/js/site.js?v=t007209"></script>
+<script src="assets/js/waiver.js?v=t007209"></script>
 <script>
 (function(){
   var form=document.getElementById('reg-form');
@@ -492,6 +496,8 @@
     document.getElementById('done-msg').innerHTML = paidBack
       ? '<strong>Payment received.</strong> You are all set.'
       : '<strong>Checkout cancelled.</strong> Nothing was charged.';
+    document.getElementById('done-head').textContent = paidBack
+      ? 'Your registration' : 'Last step: registration fee';
     document.getElementById('fee-copy').textContent = paidBack
       ? 'Loading your registration…'
       : 'Your registration is still saved. You can pay any time before the season starts.';
@@ -516,9 +522,14 @@
           (g.status==='paid'
             ? ' Payment confirmed.'
             : ' Stripe is still confirming, which can take a few seconds.')+
-          (out ? '<br><br>'+out+' teammate'+(out>1?'s':'')+' still need'+(out>1?'':'s')+
-                 ' to sign their own waiver. We are sending them a link. They cannot '+
-                 'play until it is signed, and you cannot sign it for them.'
+          /* Do NOT promise an email. Nothing sends one yet, and a promise of
+             a link that never arrives means two people wait instead of
+             signing. Point them at the page they can use right now. */
+          (out ? '<br><br><strong>'+out+' teammate'+(out>1?'s':'')+' still need'+
+                 (out>1?'':'s')+' to sign.</strong> Send them to '+
+                 '<a href="waiver.html">durhamsoftball.com/waiver</a> and have them sign '+
+                 'using the same email you registered them with. They cannot play until '+
+                 'it is signed, and you cannot sign it for them.'
                : '');
       }).catch(function(){
         document.getElementById('fee-copy').textContent=
