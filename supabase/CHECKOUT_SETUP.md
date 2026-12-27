@@ -133,10 +133,44 @@ group by g.id order by g.created_at desc;
 If it stays `pending`, the webhook is not arriving: check its delivery log in
 Stripe, which shows the response body.
 
-**Go live last.** Swap `STRIPE_SECRET_KEY` to `sk_live_...`, add a live mode
-webhook endpoint, and put its signing secret in `STRIPE_WEBHOOK_SECRET`. Test
-and live secrets are different; using one with the other fails the signature
-check, which is the failure you want rather than a silent mismatch.
+---
+
+## 7. Going live
+
+Nothing here is optional and nothing here is reversible by itself, so do the
+whole list in one sitting rather than half now and half later.
+
+Sandbox and live are separate worlds in Stripe. Every credential and every URL
+has a test version and a live version, and they do not interoperate.
+
+- [ ] **Verify the business** in Stripe. Nothing live works until this clears,
+      and it is not instant.
+- [ ] **`STRIPE_SECRET_KEY`** to the live `sk_live_...`
+- [ ] **New live webhook endpoint.** The sandbox one does not carry over.
+      Same URL, same `checkout.session.completed` event, created in live mode.
+- [ ] **`STRIPE_WEBHOOK_SECRET`** to the live endpoint's `whsec_...`
+- [ ] **`DONATE_URL` in `assets/js/config.js`** to the live donation link.
+      It currently holds a `buy.stripe.com/test_...` link. **Real cards decline
+      against a test link**, silently as far as the donor is concerned, so
+      every genuine donation fails until this is swapped. Recreate the
+      "Customers choose what to pay" link in live mode and paste the new URL.
+- [ ] **Redeploy both functions**, so they pick up the new secrets:
+      ```bash
+      npx supabase@latest functions deploy create-checkout
+      npx supabase@latest functions deploy stripe-webhook --no-verify-jwt
+      ```
+- [ ] **Push the site**, since `config.js` changed. Bump the cache stamp first
+      or browsers keep serving the old donate URL.
+- [ ] **Clear the test data.** Admin registration tab, Clear the player base.
+      It removes test players, groups and signatures together.
+- [ ] **One real payment**, your own card, smallest tier. Confirm it lands in
+      the live dashboard and that the group flips to `paid` on its own. Refund
+      it afterwards from Stripe.
+
+The failure mode for most of these is silence. A test key with a live webhook
+secret fails the signature check, which is loud and good. A test donation link
+on a live site just declines people, which nobody reports, they only stop
+donating.
 
 ---
 

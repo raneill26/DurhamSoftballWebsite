@@ -64,18 +64,21 @@ goes through the `SECURITY DEFINER` functions in the schema.
 
 ## 2. Payments
 
-Card details never touch this site. Both options below hand payment off to a processor.
+Card details never touch this site. Everything is handed off to Stripe.
 
-**Stripe** (recommended for fees): create a Payment Link for the season fee, paste the URL into
-`REGISTRATION_FEE_URL` in `assets/js/config.js`. Stripe has discounted nonprofit pricing worth
-asking about.
+**Registration fees** go through two Supabase Edge Functions, not a payment link. The price comes
+from the `pricing_tiers` table, the server builds the Stripe session, and a webhook marks the group
+and all its players paid. Full setup in `supabase/CHECKOUT_SETUP.md`.
 
-**PayPal**: you already use `paypal.me/plaync` and it is wired to `DONATE_URL`. You can use a PayPal
-hosted button for the fee too.
+To change what players pay, edit the tiers on the admin **groups** tab. There is no price in
+`config.js` and there should not be one: the browser never sends an amount, because a page that can
+name its own price can name zero.
 
-Right now a paid fee is not automatically written back to the `registrations` table, so its status
-stays `pending`. Closing that loop needs a webhook, which means a Netlify Function. Worth doing once
-real money is flowing; not needed to launch.
+**Donations** are a plain Stripe payment link set to "Customers choose what to pay", wired to
+`DONATE_URL` in `assets/js/config.js`. Every donate button on the site reads that one value.
+
+Stripe has discounted nonprofit pricing, roughly 2.2% against the standard 2.9%. It is not published
+and has to be applied for with your 501(c)(3) determination letter. Worth doing early.
 
 ---
 

@@ -382,10 +382,37 @@
     }
   }
 
-  function init(){ renderHeader(); renderFooter(); applyPhotoPlacements(); }
+  /* Every donate button on the site points at DS_CONFIG.DONATE_URL, set here
+     rather than written into each page.
+
+     This exists because three pages had the PayPal URL typed into the HTML,
+     and one of them had its label changed to "Donate via Stripe" while the
+     link still went to PayPal. A button that names a payment processor goes
+     stale the moment the processor changes, and a URL copied into three files
+     only ever gets updated in one. Now there is one value to change and the
+     label says what the button does, not who processes it. */
+  function wireDonateLinks(){
+    var url = safeUrl((global.DS_CONFIG && global.DS_CONFIG.DONATE_URL) || '');
+    document.querySelectorAll('[data-donate]').forEach(function(a){
+      if(!url){
+        /* No donate URL configured. Hide rather than leave a dead button:
+           a donate link that goes nowhere costs trust and a donation. */
+        a.style.display='none';
+        return;
+      }
+      a.setAttribute('href', url);
+      a.setAttribute('target','_blank');
+      a.setAttribute('rel','noopener noreferrer');
+    });
+  }
+
+  function init(){ renderHeader(); renderFooter(); applyPhotoPlacements(); wireDonateLinks(); }
 
   global.DSUI={esc:esc,safeUrl:safeUrl,attr:attr,srcAttr:srcAttr,fmtDate:fmtDate,pct:pct,qs:qs,ICONS:ICONS,gameCard:gameCard,
-    standingsTable:standingsTable,sortRows:sortRows,mountXFeed:mountXFeed,photoBand:photoBand,init:init};
+    standingsTable:standingsTable,sortRows:sortRows,mountXFeed:mountXFeed,photoBand:photoBand,
+    /* Exported because pages that render after init() have to wire their own
+       donate buttons, which did not exist when init() ran. */
+    wireDonateLinks:wireDonateLinks,init:init};
 
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init);
   else init();

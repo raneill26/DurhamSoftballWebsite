@@ -67,9 +67,12 @@
           <li>Every player gets a custom jersey at about $7 each, roughly <strong>$1,792</strong>.</li>
           <li>Bases, scorecards, print materials, website and other small items, about
             <strong>$500</strong> a season.</li>
-          <li>PayPal fees take about 2.75% of all payments, an estimated <strong>$492</strong>.</li>
+          <!-- Processor deliberately not named. The old line said PayPal at 2.75%,
+               which stopped being true the day registration moved to Stripe. -->
+          <li>Card processing takes about 2.9% plus 30 cents per transaction, an estimated
+            <strong>$580</strong>.</li>
         </ul>
-        <p><strong>Total: about $12,319 in estimated operating expenses.</strong></p>
+        <p><strong>Total: about $12,407 in estimated operating expenses.</strong></p>
 
         <h2>What your registration also does</h2>
         <p>Along with paying the normal costs of organising a league, your registration will:</p>
@@ -123,7 +126,7 @@
       You don't have to play to give. Every dollar goes to the same place the league fees do.
     </p>
     <div class="btn-row" style="justify-content:center;margin-top:28px">
-      <a class="btn btn-primary btn-lg" href="https://paypal.me/plaync" target="_blank" rel="noopener">Donate via Stripe</a>
+      <a class="btn btn-primary btn-lg" data-donate href="#">Donate to the pool</a>
       <a class="btn btn-ghost btn-lg" href="teams.html">See the partners</a>
     </div>
   </div>

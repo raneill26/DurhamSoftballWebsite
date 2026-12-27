@@ -77,7 +77,9 @@
       '<div class="btn-row" style="margin-top:30px">'+
         (org.site?'<a class="btn btn-primary" href="'+DSUI.srcAttr(org.site)+'" target="_blank" rel="noopener">Visit their website</a>':'')+
         (org.url?'<a class="btn btn-outline" href="'+DSUI.srcAttr(org.url)+'" target="_blank" rel="noopener">Their page on the current site</a>':'')+
-        '<a class="btn btn-outline" href="https://paypal.me/plaync" target="_blank" rel="noopener">Donate to the pool</a>'+
+        /* data-donate, wired by site.js from DS_CONFIG.DONATE_URL. This page
+           renders after init() runs, so wire it again below. */
+        '<a class="btn btn-outline" data-donate href="#">Donate to the pool</a>'+
       '</div>'+
 
       (org.partnerStatus==='active'
@@ -93,8 +95,11 @@
     '</div></main>';
   }
 
-  draw();
-  DS.loadOrgs().then(function(ok){ if(ok) draw(); });
+  /* draw() replaces the page body, so the donate button inside it is a new
+     element each time and needs its href set again. */
+  function render(){ draw(); DSUI.wireDonateLinks(); }
+  render();
+  DS.loadOrgs().then(function(ok){ if(ok) render(); });
 })();
 </script>
 </body>
