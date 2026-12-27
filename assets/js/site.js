@@ -92,12 +92,12 @@
             '<span class="brand-tag">Play Ball Y\'all</span></span>'+
           '</a>'+
           '<nav class="nav">'+desk+
-            '<a class="btn btn-primary btn-sm nav-cta" href="https://paypal.me/plaync" target="_blank" rel="noopener">Donate</a>'+
+            '<a class="btn btn-primary btn-sm nav-cta" data-donate>Donate</a>'+
           '</nav>'+
           '<button class="burger" type="button" aria-label="Menu" aria-expanded="false" data-burger>'+ICONS.menu+'</button>'+
         '</div>'+
         '<div class="mobile-nav" data-mobile-nav><div class="wrap">'+mob+
-          '<a class="btn btn-primary" href="https://paypal.me/plaync" target="_blank" rel="noopener">Donate</a>'+
+          '<a class="btn btn-primary" data-donate>Donate</a>'+
         '</div></div>'+
       '</header>';
 
@@ -164,7 +164,7 @@
         '<div class="footer-bar">'+
           '<span>&copy; '+new Date().getFullYear()+' Durham Softball &middot; Managed by Play NC, a 501(c)(3) non-profit</span>'+
           '<span class="spacer"></span>'+
-          '<a class="btn btn-primary btn-sm" href="https://paypal.me/plaync" target="_blank" rel="noopener">Donate to the pool</a>'+
+          '<a class="btn btn-primary btn-sm" data-donate>Donate to the pool</a>'+
         '</div>'+
       '</div></footer>';
   }
@@ -385,9 +385,10 @@
   /* Every donate button on the site points at DS_CONFIG.DONATE_URL, set here
      rather than written into each page.
 
-     This exists because three pages had the PayPal URL typed into the HTML,
-     and one of them had its label changed to "Donate via Stripe" while the
-     link still went to PayPal. A button that names a payment processor goes
+     This exists because the same URL was typed into six places: three pages,
+     plus the header CTA, the mobile menu and the footer in this file. One of
+     them had its label changed to "Donate via Stripe" while the link still
+     went to PayPal. A button that names a payment processor goes
      stale the moment the processor changes, and a URL copied into three files
      only ever gets updated in one. Now there is one value to change and the
      label says what the button does, not who processes it. */
@@ -397,6 +398,7 @@
       if(!url){
         /* No donate URL configured. Hide rather than leave a dead button:
            a donate link that goes nowhere costs trust and a donation. */
+        a.removeAttribute('href');
         a.style.display='none';
         return;
       }
