@@ -408,7 +408,28 @@
     });
   }
 
-  function init(){ renderHeader(); renderFooter(); applyPhotoPlacements(); wireDonateLinks(); }
+  /* Any element marked data-season-crumb shows the live season's name.
+
+     Same reasoning as the donate links: "2026 Summer season" was typed into
+     three page headers, so it had to be remembered in three places at every
+     rollover and was wrong in all three. The markup now ships a neutral
+     placeholder and this fills it once the database answers. */
+  function wireSeasonCrumbs(){
+    var els = document.querySelectorAll('[data-season-crumb]');
+    if(!els.length || !global.DS || !global.DS.loadSeason) return;
+    function paint(){
+      var label = global.DS.SEASON && global.DS.SEASON.label;
+      if(!label) return;
+      els.forEach(function(el){ el.textContent = label + ' season'; });
+    }
+    paint();                                   // config fallback, so never blank
+    global.DS.loadSeason().then(function(ok){ if(ok) paint(); });
+  }
+
+  function init(){
+    renderHeader(); renderFooter(); applyPhotoPlacements();
+    wireDonateLinks(); wireSeasonCrumbs();
+  }
 
   global.DSUI={esc:esc,safeUrl:safeUrl,attr:attr,srcAttr:srcAttr,fmtDate:fmtDate,pct:pct,qs:qs,ICONS:ICONS,gameCard:gameCard,
     standingsTable:standingsTable,sortRows:sortRows,mountXFeed:mountXFeed,photoBand:photoBand,

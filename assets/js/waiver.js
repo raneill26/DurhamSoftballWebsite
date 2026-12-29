@@ -20,10 +20,16 @@
 (function (global) {
   'use strict';
 
+  /* Kept in step with waiver_versions 2027-v1 in the database, which is the
+     text that actually binds. This copy only renders when the database cannot
+     be reached, and it never becomes the signed text: the server hashes its
+     own copy as the evidence. Naming a year here meant the offline fallback
+     would contradict the live document every rollover. */
   var INTRO =
-    'Players that participate in any 2026 season of Durham Softball are required to complete this ' +
-    'waiver. Everyone must complete this waiver for 2026, even if you played in 2025. To participate ' +
-    'in any way with Durham Softball league, the undersigned must acknowledge and agree to these terms.';
+    'Players that participate in any season of Durham Softball are required to complete this ' +
+    'waiver. Everyone must complete it once per season, even if you played last season. To ' +
+    'participate in any way with Durham Softball league, the undersigned must acknowledge ' +
+    'and agree to these terms.';
 
   /* Each of these is a separate required acknowledgement on the league's form,
      so each gets its own checkbox here too. */

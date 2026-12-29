@@ -118,8 +118,10 @@
   <div class="wrap">
     <div class="section-head">
       <div class="eyebrow">Standings</div>
-      <h2 class="h-md">2026 Summer</h2>
-      <p class="lede">16th Season of Durham Softball opens August 16</p>
+      <!-- Filled from the live season. Was hardcoded "2026 Summer /
+           16th Season ... opens August 16". -->
+      <h2 class="h-md" id="sp-title">Standings</h2>
+      <p class="lede" id="sp-sub"></p>
     </div>
     <div class="grid grid-2" id="standings-preview"></div>
     <div class="center" style="margin-top:26px"><a class="btn btn-outline" href="standings.html">Full standings &amp; stats</a></div>
@@ -208,6 +210,18 @@
 
     host.innerHTML='<span class="pill pill-clay">'+DSUI.esc(pill)+'</span><span>'+text+'</span>';
     host.style.visibility='visible';
+
+    /* The standings block headline says the same thing in longer form. One
+       source, so they can never disagree with each other the way the old
+       hardcoded pair did. */
+    var tt=document.getElementById('sp-title');
+    var ss=document.getElementById('sp-sub');
+    if(tt) tt.textContent = s.label;
+    if(ss) ss.textContent = started
+      ? 'Durham Softball, '+s.label+', in play now'
+      : (opener
+          ? 'Durham Softball opens '+opener.toLocaleDateString('en-US',{month:'long',day:'numeric'})
+          : 'Durham Softball, opening day coming soon');
   }
   drawSeasonStatus();
   DS.loadSeason().then(function(ok){ if(ok) drawSeasonStatus(); });
