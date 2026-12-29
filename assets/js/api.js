@@ -187,7 +187,16 @@
     saveChampion: function (c) {
       return rpc('admin_save_champion', { p_token: adminToken(), p_id: c.id || null,
         p_label: c.label, p_league: c.league || null, p_team: c.team_name || null,
-        p_photo: c.photo_url || null, p_caption: c.caption || null });
+        p_photo: c.photo_url || null, p_caption: c.caption || null,
+        /* Higher floats to the top, so this is the season number. Explicit
+           null rather than 0: an unnumbered champion sorts last, it does not
+           sort as season zero. */
+        p_sort: (c.sort_order === '' || c.sort_order == null)
+                  ? null : parseInt(c.sort_order, 10) });
+    },
+    setChampionOrder: function (id, sort) {
+      return rpc('admin_set_champion_order', { p_token: adminToken(), p_id: id,
+        p_sort: (sort === '' || sort == null) ? null : parseInt(sort, 10) });
     },
     deleteChampion: function (id) { return rpc('admin_delete_champion', { p_token: adminToken(), p_id: id }); },
 
