@@ -187,6 +187,7 @@
     id: null,
     label: '2026 Summer',
     opener: '2026-08-16',
+    published: false,
     venue: 'Pineywood Park',
     venueAddress: '400 E Woodcroft Pkwy, Durham, NC 27713',
     xHandle: 'PlayDurham'
@@ -203,6 +204,11 @@
       /* starts_on is nullable on purpose: a season can exist before anybody
          knows when it opens, and the page says so rather than inventing one. */
       SEASON.opener = s.starts_on || null;
+      /* Whether the schedule is published. Pages use this to decide whether
+         the opening date is a promise or a working guess. A date entered
+         while the season is still being planned is real to the admin and
+         provisional to everyone else. */
+      SEASON.published = !!s.schedule_published;
       return true;
     }).catch(function(){ return false; });
   }

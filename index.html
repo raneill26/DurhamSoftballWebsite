@@ -192,8 +192,16 @@
     var today = d.getFullYear()+'-'+
                 String(d.getMonth()+1).padStart(2,'0')+'-'+
                 String(d.getDate()).padStart(2,'0');
-    var opener = s.opener ? new Date(s.opener+'T12:00:00') : null;
-    var started = s.opener ? (String(s.opener).slice(0,10) <= today) : false;
+
+    /* A start date only goes on the page once the schedule is published.
+       Before that it is the league's working date, entered when the season
+       was created and liable to move. Printing it anyway is how people book
+       flights around a date nobody had committed to. Publishing the schedule
+       is the moment it stops being a guess, which is why that is the gate
+       rather than a second flag to remember. */
+    var dateIsPublic = !!(s.opener && s.published);
+    var opener = dateIsPublic ? new Date(s.opener+'T12:00:00') : null;
+    var started = dateIsPublic ? (String(s.opener).slice(0,10) <= today) : false;
     var pill, text;
 
     if(started){
@@ -221,7 +229,7 @@
       ? 'Durham Softball, '+s.label+', in play now'
       : (opener
           ? 'Durham Softball opens '+opener.toLocaleDateString('en-US',{month:'long',day:'numeric'})
-          : 'Durham Softball, opening day coming soon');
+          : 'Durham Softball, opening day announced with the schedule');
   }
   drawSeasonStatus();
   DS.loadSeason().then(function(ok){ if(ok) drawSeasonStatus(); });
