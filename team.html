@@ -7,17 +7,17 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007213">
+<link rel="stylesheet" href="assets/css/site.css?v=t007214">
 <title>Team | Durham Softball</title>
 </head>
 <body>
 <div data-header="teams.html"></div>
 <div id="team-page"></div>
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007213"></script>
-<script src="assets/js/data.js?v=t007213"></script>
-<script src="assets/js/api.js?v=t007213"></script>
-<script src="assets/js/site.js?v=t007213"></script>
+<script src="assets/js/config.js?v=t007214"></script>
+<script src="assets/js/data.js?v=t007214"></script>
+<script src="assets/js/api.js?v=t007214"></script>
+<script src="assets/js/site.js?v=t007214"></script>
 <script>
 (function(){
   /* The id in the URL may be a charity id ("aps"), this season's team id, or
@@ -240,7 +240,12 @@
       DSAPI.logout(); loginView();
     });
     document.getElementById('att-game').addEventListener('change', function(){
-      loadRoster(parseInt(this.value,10));
+      /* No parseInt. Game ids are UUIDs now, and were integers when this was
+         written. parseInt('99fc1a2e-...') returns 99, which Postgres rejects
+         as invalid uuid syntax, or worse matches nothing and reads as "no
+         such game". The first load worked because it passed the id straight
+         through; only changing the dropdown went through this. */
+      loadRoster(this.value);
     });
     loadRoster(sel.game.id);
   }
