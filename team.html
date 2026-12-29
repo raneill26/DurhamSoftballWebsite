@@ -7,17 +7,17 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007212">
+<link rel="stylesheet" href="assets/css/site.css?v=t007213">
 <title>Team | Durham Softball</title>
 </head>
 <body>
 <div data-header="teams.html"></div>
 <div id="team-page"></div>
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007212"></script>
-<script src="assets/js/data.js?v=t007212"></script>
-<script src="assets/js/api.js?v=t007212"></script>
-<script src="assets/js/site.js?v=t007212"></script>
+<script src="assets/js/config.js?v=t007213"></script>
+<script src="assets/js/data.js?v=t007213"></script>
+<script src="assets/js/api.js?v=t007213"></script>
+<script src="assets/js/site.js?v=t007213"></script>
 <script>
 (function(){
   /* The id in the URL may be a charity id ("aps"), this season's team id, or
@@ -178,11 +178,17 @@
       if(!code) return loginView('Enter your team passcode.');
       if(!DSAPI.configured()) return loginView('No database connected yet, so sign-in cannot be tested.');
       this.disabled = true; this.textContent = 'Checking…';
-      DSAPI.teamLogin(team.id, code)
-        .then(function(){ rosterView(); })
-        .catch(function(err){
+      /* Two-argument then, not .then().catch(). With a trailing catch, an
+         error thrown while RENDERING the roster was caught by the sign-in
+         handler and reported as "Sign-in failed", which is how a correct
+         passcode came to look rejected. This way the error handler only ever
+         sees errors from teamLogin itself. */
+      DSAPI.teamLogin(team.id, code).then(
+        function(){ rosterView(); },
+        function(err){
           var m=(err && err.message)||'';
           loginView(/invalid passcode/i.test(m) ? 'That passcode did not match.'
+                 : /too many attempts/i.test(m) ? 'Too many tries. Wait 15 minutes and try again.'
                                                 : 'Sign-in failed: '+m);
         });
     });
@@ -193,6 +199,28 @@
 
   function rosterView(){
     var sel = gameList[0];
+
+    /* No games to take attendance for. This happens for a real reason: the
+       schedule for this season has not been published yet, so list_games
+       returns nothing to anyone outside the admin. It also happens at the
+       very end of a season once every game is in the past.
+
+       Without this guard the sign-in succeeded and then rosterView threw on
+       gameList[0].game, which surfaced as "Sign-in failed: Cannot read
+       properties of undefined" and made a correct passcode look wrong. */
+    if(!sel){
+      shell(
+        '<div class="form-msg warn" style="margin-bottom:16px">'+
+          '<strong>No games to log yet.</strong> The schedule for this season has not been '+
+          'posted. Attendance opens here as soon as it is.</div>'+
+        '<p class="muted" style="font-size:.95rem;margin-bottom:16px">You are signed in as '+
+        DSUI.esc(team.name)+'. Nothing else to do until the fixtures are up.</p>'+
+        '<button class="btn btn-outline btn-sm" id="att-out">Sign out</button>');
+      var out=document.getElementById('att-out');
+      if(out) out.addEventListener('click', function(){ DSAPI.logout(); loginView(); });
+      return;
+    }
+
     shell(
       '<div class="toolbar" style="margin-bottom:18px">'+
         '<select class="field" id="att-game">'+

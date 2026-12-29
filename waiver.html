@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007212">
+<link rel="stylesheet" href="assets/css/site.css?v=t007213">
 </head>
 <body>
 <div data-header="register.html"></div>
@@ -51,6 +51,18 @@
           I am a <strong>substitute</strong>, filling in for a team rather than registering
           for the season.
         </label>
+      </div>
+      <div class="hint" id="sub-hint">
+        Leave this unticked if you are a registered player, or about to be.
+      </div>
+
+      <!-- Shown only when the substitute box is ticked. Subs do not pay and do
+           not get a roster spot, so the one thing the league needs from them is
+           whose game they are turning up to. -->
+      <div class="field-row hide" id="sub-team-row">
+        <label for="subTeam">Which team are you subbing for?</label>
+        <select class="field" id="subTeam" style="width:100%"></select>
+        <div class="hint">The team that asked you to fill in. Ask your captain if you are unsure.</div>
       </div>
 
       <h2 class="h-sm" style="margin:30px 0 14px">Liability waiver</h2>
@@ -113,11 +125,11 @@
   </div>
 </main>
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007212"></script>
-<script src="assets/js/data.js?v=t007212"></script>
-<script src="assets/js/api.js?v=t007212"></script>
-<script src="assets/js/site.js?v=t007212"></script>
-<script src="assets/js/waiver.js?v=t007212"></script>
+<script src="assets/js/config.js?v=t007213"></script>
+<script src="assets/js/data.js?v=t007213"></script>
+<script src="assets/js/api.js?v=t007213"></script>
+<script src="assets/js/site.js?v=t007213"></script>
+<script src="assets/js/waiver.js?v=t007213"></script>
 <script>
 (function(){
   var stateBox=document.getElementById('state');
@@ -173,11 +185,41 @@
     if(!confirmTouched) confirmBox.value=this.value;
   });
 
-  document.getElementById('isSub').addEventListener('change',function(){
-    document.getElementById('sub-hint').textContent = this.checked
+  /* ---------------- substitute, and who for ---------------- */
+  var subBox  = document.getElementById('isSub');
+  var subRow  = document.getElementById('sub-team-row');
+  var subSel  = document.getElementById('subTeam');
+  var subHint = document.getElementById('sub-hint');
+
+  /* Teams come from the live season, drawn twice: once from the built-in
+     fallback so the control is never empty, and again when the database
+     answers. The server only accepts a team in the current season, so an
+     id from the stale list would be refused at submit. */
+  function drawSubTeams(){
+    var keep=subSel.value;
+    subSel.innerHTML='<option value="">Choose a team</option>'+
+      DS.teamList().slice().sort(function(a,b){return a.name.localeCompare(b.name);})
+        .map(function(t){
+          return '<option value="'+DSUI.attr(t.id)+'">'+DSUI.esc(t.name)+
+                 (t.league?' ('+DSUI.esc(t.league)+')':'')+'</option>';
+        }).join('');
+    subSel.value=[].some.call(subSel.options,function(o){return o.value===keep;})?keep:'';
+  }
+  drawSubTeams();
+  DS.loadTeams().then(function(ok){ if(ok) drawSubTeams(); });
+
+  function syncSub(){
+    var on=subBox.checked;
+    subRow.classList.toggle('hide', !on);
+    if(subHint) subHint.textContent = on
       ? 'No fee. We still need this on file before you take the field.'
       : 'Leave this unticked if you are a registered player, or about to be.';
-  });
+    /* Clear the choice when they untick, so an abandoned selection cannot be
+       submitted by someone who changed their mind. */
+    if(!on) subSel.value='';
+  }
+  subBox.addEventListener('change', syncSub);
+  syncSub();
 
   /* ---------------- signature pad ---------------- */
   var pad=document.getElementById('sig-pad');
@@ -243,11 +285,21 @@
     msg.innerHTML='';
     var name=document.getElementById('fullName').value.trim();
     var email=document.getElementById('email').value.trim();
-    var sub=document.getElementById('isSub').checked;
+    var sub=subBox.checked;
+    var subTeam=sub ? subSel.value : '';
+    /* Read the label now, while the select still holds it. The confirmation
+       is rendered after the form is hidden. */
+    var subLabel=(sub && subSel.selectedIndex>0)
+      ? subSel.options[subSel.selectedIndex].textContent : '';
     var signed=confirmBox.value.trim();
     var image=null;
 
     if(name.length<2) return show('err','Please enter your full name.');
+    /* Checked here as well as on the server. The server is what enforces it;
+       this is so the answer arrives before they have drawn a signature. */
+    if(sub && !subTeam)
+      return show('err','Choose the team you are subbing for. '+
+        'If you are not sure, ask the captain who called you in.');
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
       return show('err','Please enter a valid email address.');
 
@@ -276,6 +328,7 @@
     btn.disabled=true; btn.textContent='Signing…';
 
     DSAPI.signWaiverOpen({ fullName:name, email:email, isSubstitute:sub,
+                           subTeam:subTeam,
                            signedName:signed, consents:consents, signatureImage:image })
       .then(function(res){
         form.classList.add('hide');
@@ -291,8 +344,8 @@
         var matched = res && res.matched;
         card('ok','Waiver signed',
           sub
-            ? 'You are cleared to sub this season. There is no fee for substitutes. '+
-              'Let the captain know you are available.'
+            ? 'You are cleared to sub for <strong>'+DSUI.esc(subLabel)+'</strong> this season. '+
+              'There is no fee for substitutes. Let their captain know you are available.'
             : (matched
                 ? 'That is everything. Your signature is on file against your registration.'
                 : 'Your signature is on file. We did not find a registration under '+

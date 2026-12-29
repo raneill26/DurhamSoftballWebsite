@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007212">
+<link rel="stylesheet" href="assets/css/site.css?v=t007213">
 </head>
 <body>
 <div data-header=""></div>
@@ -26,10 +26,10 @@
 </main>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007212"></script>
-<script src="assets/js/data.js?v=t007212"></script>
-<script src="assets/js/api.js?v=t007212"></script>
-<script src="assets/js/site.js?v=t007212"></script>
+<script src="assets/js/config.js?v=t007213"></script>
+<script src="assets/js/data.js?v=t007213"></script>
+<script src="assets/js/api.js?v=t007213"></script>
+<script src="assets/js/site.js?v=t007213"></script>
 <script>
 (function(){
   var root=document.getElementById('admin-root');
@@ -42,6 +42,25 @@
 
   function msg(kind,text){
     return '<div class="form-msg '+kind+'">'+text+'</div>';
+  }
+
+  /* Every API method this page needs. If one is missing, the browser is
+     running an older api.js than this HTML expects, which happens when a
+     deploy goes out without bumping the ?v= stamp. Catching it here turns a
+     confusing mid-render TypeError, reported as a failed sign-in, into one
+     sentence that names the actual problem.
+
+     Add to this list when the admin starts calling something new. */
+  var NEEDS=['seasonRecords','assignGroup','setSchedulePublished','substitutes',
+             'unmatchedWaivers','matchWaiver','findPlayers','tiers','groups',
+             'markGroupPaid','reissueWaiver'];
+  function STALE_CHECK(){
+    var missing=NEEDS.filter(function(m){ return typeof DSAPI[m]!=='function'; });
+    if(!missing.length) return null;
+    return '<strong>Your browser is running an old copy of the site.</strong> '+
+      'Hard refresh this page: Cmd+Shift+R on a Mac, Ctrl+Shift+R on Windows. '+
+      'If it persists after a deploy, the cache stamp in the HTML was not bumped. '+
+      '<span class="muted">Missing: '+DSUI.esc(missing.join(', '))+'</span>';
   }
 
   /* Panels get replaced when tabs switch, so any async write has to check the
@@ -64,11 +83,22 @@
       var v=document.getElementById('ap').value.trim();
       if(!v) return login('Enter the admin passcode.');
       if(!DSAPI.configured()) return login('No database connected yet.');
+      /* Say "stale cache" before it can become a cryptic TypeError halfway
+         through building a tab. The browser caches api.js under the ?v= stamp
+         in this page, so an unbumped stamp after a deploy means new HTML is
+         running against old JavaScript. */
+      var stale=STALE_CHECK();
+      if(stale) return login(stale);
       this.disabled=true; this.textContent='Checking…';
-      DSAPI.adminLogin(v).then(shell).catch(function(err){
+      /* Two-argument then, so a crash while BUILDING the admin is not
+         reported as a failed sign-in. That is how a stale cached api.js
+         showed up as "Sign-in failed: DSAPI.seasonRecords is not a
+         function", which blames the passcode for a browser cache. */
+      DSAPI.adminLogin(v).then(shell, function(err){
         var m=(err && err.message)||'';
         login(/invalid passcode/i.test(m) ? 'That passcode did not match.'
-                                          : 'Sign-in failed: '+m);
+             : /too many attempts/i.test(m) ? 'Too many tries. Wait 15 minutes and try again.'
+                                            : 'Sign-in failed: '+m);
       });
     });
     document.getElementById('ap').addEventListener('keydown',function(e){
@@ -1020,18 +1050,23 @@
         'No fee, no roster spot, nothing to match.</p>'+
         (subs.length
           ? '<table class="reg-table"><thead><tr><th>Name</th><th>Email</th>'+
-            '<th>Signed</th><th></th></tr></thead><tbody>'+
+            '<th>Subbing for</th><th>Signed</th><th></th></tr></thead><tbody>'+
             subs.map(function(r){
               return '<tr>'+
                 '<td>'+DSUI.esc(r.full_name)+'</td>'+
                 '<td class="muted">'+DSUI.esc(r.email||'')+'</td>'+
+                /* Older signatures predate this field, so say so rather than
+                   leaving a blank cell that reads as a loading failure. */
+                '<td>'+(r.sub_team_name
+                  ? DSUI.esc(r.sub_team_name)
+                  : '<span class="muted">not recorded</span>')+'</td>'+
                 '<td class="muted">'+DSUI.esc(String(r.signed_at||'').slice(0,10))+'</td>'+
                 '<td style="white-space:nowrap">'+
                   '<button class="btn btn-outline btn-sm" data-wmatch="'+DSUI.attr(r.id)+'">Match anyway</button> '+
                   '<button class="btn btn-outline btn-sm" data-wdel="'+DSUI.attr(r.id)+'" '+
                     'style="color:var(--loss)">&times;</button>'+
                 '</td></tr>'+
-                '<tr class="hide" data-panel="'+DSUI.attr(r.id)+'"><td colspan="4"></td></tr>';
+                '<tr class="hide" data-panel="'+DSUI.attr(r.id)+'"><td colspan="5"></td></tr>';
             }).join('')+'</tbody></table>'
           : '<p class="muted">None.</p>');
 

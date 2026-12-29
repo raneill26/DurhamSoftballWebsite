@@ -507,8 +507,17 @@
         p_is_substitute: !!d.isSubstitute,
         p_signed_name: d.signedName,
         p_consents: d.consents || 0,
-        p_signature_image: d.signatureImage || null
+        p_signature_image: d.signatureImage || null,
+        /* Only meaningful for a substitute. The server ignores it otherwise,
+           so a team picked and then unticked cannot linger on the record. */
+        p_sub_team: d.subTeam || null
       }).then(function (rows) { return (rows && rows[0]) || null; });
+    },
+
+    substitutes: function (season) {
+      return withSeason(season, function (sn) {
+        return rpc('admin_substitutes', { p_token: adminToken(), p_season: sn });
+      });
     },
 
     unmatchedWaivers: function (season) {
