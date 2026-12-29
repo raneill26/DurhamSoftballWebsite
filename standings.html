@@ -121,6 +121,25 @@
     controls.forEach(function(c){ var g=c.closest('.seg'); if(g) g.style.display=''; });
 
     var results = DS.RESULTS;
+
+    /* No fixtures means no standings worth showing. Without this the page
+       renders every team at 0-0 and .000, which reads as a bug rather than
+       as "the season has not started". It is also what a draft schedule
+       looks like from out here, since list_games returns nothing until the
+       admin publishes. */
+    if(!DS.SCHEDULE.length){
+      if(notice) notice.style.display='none';
+      controls.forEach(function(c){ var g=c.closest('.seg'); if(g) g.style.display='none'; });
+      document.getElementById('standings-out').innerHTML=
+        '<div class="card card-pad center">'+
+          '<h3 class="h-sm">Standings coming soon</h3>'+
+          '<p class="muted" style="margin:12px auto 0;max-width:460px;font-size:.95rem">'+
+            'The '+DSUI.esc(sn.label)+' schedule has not been posted yet. Standings appear '+
+            'here once games start being played.</p>'+
+        '</div>';
+      return;
+    }
+
     var all = DS.computeStandings(results);
     var leagues = state.league==='both' ? ['A','B'] : [state.league];
 

@@ -20,25 +20,36 @@
 <script src="assets/js/site.js?v=t007212"></script>
 <script>
 (function(){
-  var id = DSUI.qs('id');
-  var team = DS.byId[id];
+  /* The id in the URL may be a charity id ("aps"), this season's team id, or
+     an old season's suffixed one, because these links live in emails, on the
+     charity pages and in people's bookmarks. Resolve it to the team in the
+     LIVE season every time.
+
+     This is what broke attendance sign-in. team.id was whatever the hardcoded
+     data.js list held, so a captain with the 2027 passcode was signing in
+     against the 2026 team row, and the server correctly said the passcode did
+     not match. The code was right, the team was wrong. */
+  var urlId = DSUI.qs('id');
+  var team = DS.liveTeam(urlId);
   var host = document.getElementById('team-page');
 
-  if(!team){
+  function notFound(){
     host.innerHTML =
       '<div class="page-head"><div class="wrap"><div class="crumb">Teams</div>'+
       '<h1 class="h-lg">Team not found</h1>'+
       '<p>Pick a team from the partners page.</p></div></div>'+
       '<main class="section"><div class="wrap center">'+
-      '<a class="btn btn-primary" href="teams.html">All 20 teams</a></div></main>';
-    return;
+      '<a class="btn btn-primary" href="current-teams.html">All current teams</a></div></main>';
   }
 
-  document.title = team.name + ' - Durham Softball';
+  if(!team){ notFound(); }
+
+  if(team) document.title = team.name + ' - Durham Softball';
 
   var games = [];
 
   function drawTeam(){
+    if(!team) return;
   games = DS.teamGames(team.id);
   st  = DS.computeStandings(DS.RESULTS).filter(function(r){return r.team.id===team.id;})[0];
   pos = DS.standingsPosition(team.id, DS.RESULTS);
@@ -137,6 +148,7 @@
      ------------------------------------------------------------------ */
   function mountAttendance(){
   var att = document.getElementById('attendance');
+  if(!att || !team) return;
   var upcoming = games.filter(function(g){ return new Date(g.day.date+'T23:59:59') >= new Date(); });
   var gameList = (upcoming.length ? upcoming : games).slice(0, 8);
 
@@ -281,9 +293,19 @@
 
   mountAttendance();
 
-  // Fixtures live in the database. Redraw once they arrive.
-  DS.loadSchedule().then(function(ok){
-    if(ok && document.getElementById('team-page')){ drawTeam(); mountAttendance(); }
+  /* Fixtures and the season label live in the database. Once they arrive,
+     re-resolve the team against the live season before redrawing: until this
+     point `team` is whichever row the built-in data.js list happened to hold,
+     which after a rollover is last season's. Everything below depends on
+     getting that right, the passcode most of all. */
+  Promise.all([DS.loadSchedule(), DS.loadSeason()]).then(function(r){
+    if(!document.getElementById('team-page')) return;   // navigated away
+    var fresh = DS.liveTeam(urlId);
+    if(fresh) team = fresh;
+    if(!team) return notFound();
+    document.title = team.name + ' - Durham Softball';
+    drawTeam();
+    mountAttendance();
   });
 })();
 </script>

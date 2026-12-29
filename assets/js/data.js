@@ -177,15 +177,56 @@
 
   var HERO_PHOTO = CDN2 + 'softball.jpg';
 
-  /* ---------- Season config ---------- */
+  /* ---------- Season config ----------
+     label, id and opener are a FALLBACK. loadSeason() overwrites them from
+     whichever season is marked Live in the admin. Anything that prints a
+     season name must call loadSeason() and re-render, or it will still be
+     announcing 2026 Summer long after the rollover. venue and xHandle are
+     genuinely static and stay here. */
   var SEASON = {
+    id: null,
     label: '2026 Summer',
-    number: 16,
     opener: '2026-08-16',
     venue: 'Pineywood Park',
     venueAddress: '400 E Woodcroft Pkwy, Durham, NC 27713',
     xHandle: 'PlayDurham'
   };
+
+  function loadSeason(){
+    if(!global.DSAPI || !global.DSAPI.configured() || !global.DSAPI.seasonInfo) {
+      return Promise.resolve(false);
+    }
+    return global.DSAPI.seasonInfo().then(function(s){
+      if(!s || !s.id) return false;
+      SEASON.id     = s.id;
+      SEASON.label  = s.label || s.id;
+      /* starts_on is nullable on purpose: a season can exist before anybody
+         knows when it opens, and the page says so rather than inventing one. */
+      SEASON.opener = s.starts_on || null;
+      return true;
+    }).catch(function(){ return false; });
+  }
+
+  /* Resolve whatever id is in a URL to the team in the LIVE season.
+     A link may carry a charity id ("aps") or a previous season's suffixed id
+     ("aps-2026-summer"), because those links live in old emails, old pages and
+     people's bookmarks. The captain signing in needs the current season's
+     team, since that is the row holding this season's passcode and roster.
+     Getting this wrong is why attendance sign-in was rejecting good codes. */
+  function liveTeam(id){
+    if(!id) return null;
+    var list = teamList();
+    var i;
+    for(i=0;i<list.length;i++) if(list[i].id === id) return list[i];
+    for(i=0;i<list.length;i++) if(list[i].orgId && list[i].orgId === id) return list[i];
+    /* Last resort: strip any season suffix and match on the base id. */
+    var base = String(id).replace(/-[^-]+-[^-]+$/, '');
+    for(i=0;i<list.length;i++){
+      var lb = String(list[i].id).replace(/-[^-]+-[^-]+$/, '');
+      if(lb === base) return list[i];
+    }
+    return byId[id] || null;
+  }
 
   /* Fixtures live in the database now. See supabase/seed_games.sql. */
   var GAMES = [];
@@ -382,6 +423,8 @@
        TEAMS still holds the old unsuffixed ids. */
     TEAMS: TEAMS,
     teamList: teamList,
+    liveTeam: liveTeam,
+    loadSeason: loadSeason,
     PARTNERS: PARTNERS,
     allOrgs: allOrgs,
     activeTeams: activeTeams,

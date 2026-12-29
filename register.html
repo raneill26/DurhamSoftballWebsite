@@ -162,7 +162,16 @@
         Sign waiver and continue
       </button>
       <p class="muted" style="font-size:.82rem;margin-top:14px;text-align:center">
-        We store your name, email, and the exact waiver text you agreed to. Nothing else, and nothing is shared.
+        <!-- This used to say "name, email, and the waiver text. Nothing else",
+             which was not true: the waiver also records an IP address, a
+             browser string and the signature image, and registration records
+             phone, jersey size and charity preferences. A false statement on
+             the page where somebody signs a legal document is the wrong place
+             to be imprecise. -->
+        We store your name, email, phone, jersey size, charity preferences, and your signature
+        along with the exact waiver text you agreed to. The waiver also records the date, your
+        IP address and your browser, which is what makes an electronic signature hold up.
+        We do not share any of it.
       </p>
     </form>
 

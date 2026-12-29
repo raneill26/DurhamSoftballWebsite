@@ -49,3 +49,9 @@ window.DS_CONFIG = {
   CURRENT_SEASON: '2026-summer',
   WAIVER_VERSION: '2026-v2'
 };
+
+// fix champtions hall
+// golive on stripe
+
+// test attendance thing
+// go live

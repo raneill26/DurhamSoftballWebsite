@@ -1155,7 +1155,12 @@
 
   function loadGroups(){
     var host=document.getElementById('glist'); if(!host) return;
-    DSAPI.groups().then(function(rows){
+    /* ensureTeams first: the per-group assign dropdown is built from ST.list,
+       and an empty list would offer nothing to assign to. */
+    Promise.all([ensureTeams(), DSAPI.groups()]).then(function(both){
+      var rows = both[1] || [];
+      return rows;
+    }).then(function(rows){
       if(!rows || !rows.length){
         host.innerHTML='<p class="muted">No sign-ups yet this season.</p>'; return;
       }
@@ -1183,6 +1188,25 @@
                   ? '<div style="margin-top:8px"><button class="btn btn-outline btn-sm" data-gpaid>Mark paid</button></div>'
                   : '')+
               '</div>'+
+            '</div>'+
+            /* One dropdown for the whole group. They paid to play together,
+               so assigning them one at a time is both slow and the only way
+               to accidentally split them. Teams come from ST.list, which is
+               the live season, so a stale id cannot be offered. */
+            '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;'+
+              'margin-top:12px;padding-top:12px;border-top:1px solid var(--line-2)">'+
+              '<label style="font-size:.9rem;font-weight:600">Assign all '+g.size+
+                (g.size===1?' player':' players')+' to</label>'+
+              '<select class="field" data-gteam style="min-width:200px">'+
+                '<option value="">Unassigned</option>'+
+                (ST.list||[]).slice().sort(function(a,b){return a.name.localeCompare(b.name);})
+                  .map(function(t){
+                    var all = members.length && members.every(function(m){ return m.team_id===t.id; });
+                    return '<option value="'+DSUI.attr(t.id)+'"'+(all?' selected':'')+'>'+
+                      DSUI.esc(t.name)+' ('+DSUI.esc(t.league)+')</option>';
+                  }).join('')+
+              '</select>'+
+              '<button class="btn btn-outline btn-sm" data-gassign>Apply to group</button>'+
             '</div>'+
             '<table class="reg-table" style="margin-top:12px"><tbody>'+
             members.map(function(m){
@@ -1232,6 +1256,30 @@
           DSAPI.reissueWaiver(b.getAttribute('data-reissue'))
             .then(function(){ loadGroups(); })
             .catch(function(e){ alert(e.message); });
+        });
+      });
+
+      host.querySelectorAll('[data-gassign]').forEach(function(b){
+        b.addEventListener('click',function(){
+          var card=b.closest('[data-g]');
+          var sel=card.querySelector('[data-gteam]');
+          var teamId=sel.value;
+          var label=sel.options[sel.selectedIndex].textContent;
+          if(!confirm(teamId
+                ? 'Put everyone in this group on '+label+'?'
+                : 'Unassign everyone in this group from their team?')) return;
+          b.disabled=true; b.textContent='…';
+          DSAPI.assignGroup(card.getAttribute('data-g'), teamId)
+            .then(function(n){
+              setHTML(card.querySelector('.gmsg').id || '', '');
+              card.querySelector('.gmsg').innerHTML =
+                msg('ok', n+' player'+(n===1?'':'s')+(teamId?' assigned to '+DSUI.esc(label):' unassigned')+'.');
+              loadGroups();
+            })
+            .catch(function(e){
+              b.disabled=false; b.textContent='Apply to group';
+              card.querySelector('.gmsg').innerHTML = msg('err', DSUI.esc(e.message));
+            });
         });
       });
 
@@ -1578,6 +1626,10 @@
     }
 
     panel(banner+
+      /* Filled by drawPublishBar once the season's state is known. Sits above
+         everything else on the tab because it governs everything else: there
+         is no point reading the grid without knowing who can see it. */
+      '<div id="pubbar" style="margin-bottom:18px"></div>'+
       '<div class="form-card"><h2 class="h-sm" style="margin-bottom:6px">Generate a full season</h2>'+
       '<p class="muted" style="font-size:.9rem;margin-bottom:16px">Builds a round-robin slate for every '+
       'team in the live season. Every team plays every week, nobody gets a bye, and home games are '+
@@ -1654,10 +1706,64 @@
     return list.length ? list : SLOT_FALLBACK;
   }
 
+  /* Draft or published, and the button to flip it. Read from list_seasons
+     rather than kept in a variable, so it cannot drift from the database
+     after a publish, a season switch, or a second tab doing the same thing. */
+  function drawPublishBar(){
+    var host=document.getElementById('pubbar'); if(!host) return;
+    DSAPI.listSeasons().then(function(rows){
+      var s=(rows||[]).filter(function(r){ return r.id===ST.season; })[0];
+      if(!s){ host.innerHTML=''; return; }
+      var live=!!s.schedule_published, games=Number(s.game_count||0);
+
+      host.innerHTML=
+        '<div class="form-card" style="padding:16px;border-color:'+
+          (live?'var(--line-2)':'#E8C9C5')+'">'+
+          '<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'+
+            '<span class="pill '+(live?'pill-league':'pill-former')+'">'+
+              (live?'Published':'Draft')+'</span>'+
+            '<div style="flex:1;min-width:240px">'+
+              '<b>'+(live
+                ? 'This schedule is visible to everyone.'
+                : 'Only you can see this schedule.')+'</b>'+
+              '<div class="muted" style="font-size:.88rem">'+
+                (live
+                  ? 'Every edit you make here goes live immediately. Unpublish while you rework it.'
+                  : 'The schedule and standings pages show "coming soon" until you publish. '+
+                    'Standings are hidden too, because a table built from a draft is wrong '+
+                    'in a way nobody can see.')+
+                ' &middot; '+games+' game'+(games===1?'':'s')+
+              '</div>'+
+            '</div>'+
+            '<button class="btn '+(live?'btn-outline':'btn-primary')+' btn-sm" id="pubgo"'+
+              (!live && !games ? ' disabled title="Add games first"' : '')+'>'+
+              (live?'Unpublish':'Publish schedule')+'</button>'+
+          '</div>'+
+          '<div id="pubmsg" style="margin-top:10px"></div>'+
+        '</div>';
+
+      var btn=document.getElementById('pubgo');
+      if(!btn) return;
+      btn.addEventListener('click',function(){
+        if(live && !confirm('Hide the schedule from players again? '+
+             'Standings go with it until you republish.')) return;
+        btn.disabled=true; btn.textContent='…';
+        DSAPI.setSchedulePublished(ST.season, !live)
+          .then(function(){ drawPublishBar(); })
+          .catch(function(e){
+            drawPublishBar();
+            setHTML('pubmsg', msg('err', DSUI.esc(e.message)));
+          });
+      });
+    }).catch(function(e){ setHTML('pubbar', msg('err', DSUI.esc(e.message))); });
+  }
+
   function loadGames(){
     var host=document.getElementById('glist'); if(!host) return;
-    DSAPI.listGames().then(function(rows){ drawGrids(host, rows||[]); })
+    /* true: the admin edits the draft, so it has to see past the curtain. */
+    DSAPI.listGames(null, true).then(function(rows){ drawGrids(host, rows||[]); })
       .catch(function(e){ setHTML('glist', msg('err',DSUI.esc(e.message))); });
+    drawPublishBar();
   }
 
   function drawGrids(host, rows){
@@ -1967,7 +2073,10 @@
 
   function loadResults(season){
     var host=document.getElementById('rlist'); if(!host) return;
-    DSAPI.listGames(season).then(function(rows){
+    /* Scores get entered against a draft schedule too, so this read also
+       passes the admin token. Without it an unpublished season would look
+       empty here and the owner could not record a result. */
+    DSAPI.listGames(season, true).then(function(rows){
       if(!rows.length){ setHTML('rlist','<p class="muted">No games in that season yet.</p>'); return; }
       var wk=weeksFrom(rows), counts={}, done={};
       rows.forEach(function(r){

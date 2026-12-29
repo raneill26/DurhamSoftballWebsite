@@ -19,10 +19,11 @@
   <div class="wrap">
     <div class="hero-grid">
       <div>
-        <div class="hero-status">
-          <span class="pill pill-clay">Season 16</span>
-          <span>Summer 2026 season opens Aug 16</span>
-        </div>
+        <!-- Filled from the live season. The old markup hardcoded
+             "Season 16 / Summer 2026 season opens Aug 16", which was still
+             announcing a season that had finished. Hidden until the lookup
+             answers, so it never flashes a stale season first. -->
+        <div class="hero-status" id="hero-status" style="visibility:hidden"></div>
         <h1 class="h-xl">Building Community,<br>One Inning<br>at a Time</h1>
         <p class="lede" style="margin-top:20px;max-width:500px;color:#D6DDE3">
           Our league has partnered with local non-profit organizations and businesses to create a fun, 
@@ -167,6 +168,49 @@
 <script>
 (function(){
   document.getElementById('hero-bg').src = DS.HERO_PHOTO;
+
+  /* -------- Season status strip --------
+     Four states, because a season is not simply on or off:
+       no season live        say nothing at all
+       opens in the future   "Spring 2027 opens Mar 15"
+       no opening date yet   "Spring 2027 opening day coming soon"
+       already started       "Spring 2027 season underway"
+     The date is compared at noon to dodge the timezone-off-by-one that makes
+     an opener look like yesterday to anyone west of here. */
+  function drawSeasonStatus(){
+    var host=document.getElementById('hero-status'); if(!host) return;
+    var s=DS.SEASON;
+    if(!s || !s.label){ host.style.visibility='hidden'; return; }
+
+    /* Compare calendar dates as YYYY-MM-DD strings, not timestamps. Opening
+       day itself counts as underway, and there is no hour of the day or
+       timezone where that flips. Date arithmetic here was saying "opens
+       today" on the morning of the opener. */
+    var d = new Date();
+    var today = d.getFullYear()+'-'+
+                String(d.getMonth()+1).padStart(2,'0')+'-'+
+                String(d.getDate()).padStart(2,'0');
+    var opener = s.opener ? new Date(s.opener+'T12:00:00') : null;
+    var started = s.opener ? (String(s.opener).slice(0,10) <= today) : false;
+    var pill, text;
+
+    if(started){
+      pill = 'Season underway';
+      text = DSUI.esc(s.label)+' season is in play';
+    } else if(opener){
+      pill = 'Offseason';
+      text = DSUI.esc(s.label)+' opens '+
+             opener.toLocaleDateString('en-US',{month:'short',day:'numeric'});
+    } else {
+      pill = 'Offseason';
+      text = DSUI.esc(s.label)+' opening day coming soon';
+    }
+
+    host.innerHTML='<span class="pill pill-clay">'+DSUI.esc(pill)+'</span><span>'+text+'</span>';
+    host.style.visibility='visible';
+  }
+  drawSeasonStatus();
+  DS.loadSeason().then(function(ok){ if(ok) drawSeasonStatus(); });
 
   /* -------- Partner spotlight carousel --------
      Active and inactive partners both appear. Rotates every 20s, pauses on

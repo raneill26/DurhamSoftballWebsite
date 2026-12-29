@@ -44,13 +44,17 @@
      already handle a promise. */
   var seasonPromise = null;
   var liveSeason = cfg.CURRENT_SEASON || null;
+  var liveSeasonRow = null;
 
   function seasonReady() {
     if (seasonPromise) return seasonPromise;
     if (!configured()) return (seasonPromise = Promise.resolve(liveSeason));
     seasonPromise = rpc('current_season', { p_sport: sport() }).then(function (rows) {
       var row = rows && rows[0];
-      if (row && row.id) liveSeason = row.id;
+      /* Keep the whole row, not just the id. Pages that print the season name
+         or its opening date would otherwise need a second round trip for data
+         this call already fetched. */
+      if (row && row.id) { liveSeason = row.id; liveSeasonRow = row; }
       return liveSeason;
     }).catch(function (e) {
       /* Falling back is deliberate: a season lookup failing should not take
@@ -106,6 +110,9 @@
        for code that cannot wait, and is null until seasonReady() resolves. */
     season: seasonReady,
     seasonNow: function () { return liveSeason; },
+    /* The live season's full row: id, label, starts_on, sport. Null only if
+       the lookup failed, in which case callers keep their config fallback. */
+    seasonInfo: function () { return seasonReady().then(function () { return liveSeasonRow; }); },
     session: loadSession,
     /* Revoke on the server first, then clear the browser. Clearing only the
         browser left a copied token working until it expired. */
@@ -256,8 +263,26 @@
     },
 
     /* ---- schedule ---- */
-    listGames: function (season) {
-      return withSeason(season, function (sn) { return rpc('list_games', { p_season: sn }); });
+    /* asAdmin lifts the draft curtain. Without it an unpublished season
+       returns no rows, which is what keeps a half-built schedule off the
+       public pages. The admin passes true so it can edit what nobody else
+       can see yet. */
+    listGames: function (season, asAdmin) {
+      return withSeason(season, function (sn) {
+        var args = { p_season: sn };
+        if (asAdmin) {
+          /* adminToken() throws when not signed in. Here that is wrong:
+             fall back to the public view rather than breaking the page. */
+          try { args.p_token = adminToken(); } catch (e) { /* not signed in */ }
+        }
+        return rpc('list_games', args);
+      });
+    },
+    setSchedulePublished: function (season, published) {
+      return withSeason(season, function (sn) {
+        return rpc('admin_set_schedule_published', { p_token: adminToken(),
+          p_season: sn, p_published: !!published });
+      });
     },
     saveGame: function (g) {
       return withSeason(g.season_id, function (sn) {
@@ -510,6 +535,13 @@
       return withSeason(season, function (sn) {
         return rpc('admin_groups', { p_token: adminToken(), p_season: sn });
       });
+    },
+    /* One call puts every player in a group on the same team. The server
+       refuses a team from another season, which is the mistake that matters
+       here: the ids look alike and the foreign key does not catch it. */
+    assignGroup: function (groupId, teamId) {
+      return rpc('admin_assign_group', { p_token: adminToken(),
+        p_group: groupId, p_team: teamId || null });
     },
     tiers: function (season) {
       return withSeason(season, function (sn) {
