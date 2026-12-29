@@ -288,11 +288,33 @@
             var row = b.closest('.att-row');
             var pid = row.getAttribute('data-p');
             var st  = b.getAttribute('data-s');
-            row.querySelectorAll('.att-btns button').forEach(function(o){ o.setAttribute('aria-pressed','false'); });
-            b.setAttribute('aria-pressed','true');
+
+            /* Remember what it was, so a failed save can be undone on screen.
+               The button used to turn green and stay green whatever the
+               server said, so a captain could mark a full roster, see one red
+               line, and have no idea which names actually saved. There is no
+               Save button on purpose: a captain is doing this on a phone at
+               the field, so each tap saves on its own. That only works if a
+               tap that did not save stops looking like one that did. */
+            var prev = null;
+            rows.forEach(function(r){ if(r.player_id===pid) prev = r.status; });
+
+            function paintStatus(value){
+              row.querySelectorAll('.att-btns button').forEach(function(o){
+                o.setAttribute('aria-pressed', String(o.getAttribute('data-s')===value));
+              });
+            }
+
+            paintStatus(st);
             rows.forEach(function(r){ if(r.player_id===pid) r.status=st; });
+
             DSAPI.markAttendance(gameId, pid, st)
-              .catch(function(err){ note('Could not save: '+err.message, true); });
+              .then(function(){ note(''); })
+              .catch(function(err){
+                paintStatus(prev);
+                rows.forEach(function(r){ if(r.player_id===pid) r.status=prev; });
+                note('Could not save '+st.toUpperCase()+' for that player: '+err.message, true);
+              });
           });
         });
 
