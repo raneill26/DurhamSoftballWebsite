@@ -720,43 +720,88 @@
       '<p class="muted" style="font-size:.9rem;margin-bottom:14px">Players preferred team shows here when '+
       'they register. They only join a roster once they are officially assigned here.</p>'+
       '<div style="overflow-x:auto"><div id="reg-table">Loading…</div></div>'+
-      '<div class="form-card" style="margin-top:26px;border-color:#E8C9C5">'+
-        '<h3 class="h-sm" style="margin-bottom:8px">Clear the player base</h3>'+
-        '<p class="muted" style="font-size:.9rem;margin-bottom:14px">Wipes every player in the current '+
-        'season, with their waivers, payment status, attendance, <strong>registration groups and '+
-        'signed waivers</strong>. Season reset basically. Teams, games and results are untouched. '+
-        'Payments themselves stay in Stripe, which is the copy that counts if anyone asks.</p>'+
-        '<div class="field-row"><label>Type CLEAR to confirm</label><input type="text" id="clr"></div>'+
-        '<button class="btn btn-outline btn-sm" id="clrgo" style="color:var(--loss)">Clear players</button>'+
-        '<div id="clrmsg" style="margin-top:12px"></div>'+
-      '</div>');
+      /* Was "Clear the player base", sitting open with a CLEAR box in it.
+         Starting a season fresh never needed that: players belong to a season
+         already, so making a new one live empties this list by itself and
+         keeps every past season intact. The records are now shown, and the
+         delete is folded away behind them where it belongs. */
+      '<h2 class="h-sm" style="margin:34px 0 8px">Season records</h2>'+
+      '<p class="muted" style="font-size:.9rem;margin-bottom:14px">Every season kept in the '+
+      'database. Players belong to the season they signed up for, so making a new season live '+
+      'starts this tab empty on its own. Nothing needs clearing to begin a season.</p>'+
+      '<div id="srecs">Loading…</div>'+
+
+      '<details style="margin-top:26px">'+
+        '<summary style="cursor:pointer;color:var(--loss);font-weight:600;font-size:.92rem">'+
+          'Delete a season\'s records</summary>'+
+        '<div class="form-card" style="margin-top:12px;border-color:#E8C9C5">'+
+          '<p class="muted" style="font-size:.9rem;margin-bottom:14px">For test data only. '+
+          'Permanently removes every player in that season with their waivers, signatures, '+
+          'payment status, attendance and registration groups. Teams, games and results survive, '+
+          'and Stripe keeps its own record of any payment. '+
+          '<strong>You do not need this to start a new season.</strong></p>'+
+          '<div class="field-row"><label>Type the season id to confirm</label>'+
+            '<input type="text" id="clr" placeholder="e.g. 2027-spring"></div>'+
+          '<button class="btn btn-outline btn-sm" id="clrgo" style="color:var(--loss)">'+
+            'Delete these records</button>'+
+          '<div id="clrmsg" style="margin-top:12px"></div>'+
+        '</div>'+
+      '</details>');
 
     document.getElementById('clrgo').addEventListener('click',function(){
       var v=document.getElementById('clr').value.trim();
-      if(v!=='CLEAR') return setHTML('clrmsg', msg('err','Type CLEAR exactly to confirm.'));
+      if(!v) return setHTML('clrmsg', msg('err','Type the season id to confirm.'));
 
-      /* Count the paid groups BEFORE asking, and name the number. "This cannot
-         be undone" is easy to click through; "3 paid groups" is not. */
-      DSAPI.groups().then(function(gs){
+      /* Name the season and count the paid groups BEFORE asking. "This cannot
+         be undone" is easy to click through; "2027-spring, 3 paid groups" is
+         not. The season id is also what the server wants as confirmation, so
+         a wrong one is refused rather than applied to the live season. */
+      DSAPI.groups(v).then(function(gs){
         var paid=(gs||[]).filter(function(g){ return g.status==='paid'; }).length;
-        var warn='Delete every player in the live season, plus all registration groups '+
-                 'and signed waivers? This cannot be undone.';
+        var warn='Permanently delete every player, group and signature in '+v+'?';
         if(paid) warn += '\n\n'+paid+' group'+(paid>1?'s have':' has')+' already PAID. '+
                  'Deleting '+(paid>1?'them':'it')+' removes the league\'s record of that '+
                  'payment. Stripe keeps its own.';
+        warn += '\n\nThis cannot be undone.';
         if(!confirm(warn)) return;
-        return DSAPI.clearPlayers(null,v).then(function(r){
+        return DSAPI.clearPlayers(v, v).then(function(r){
           r = r || {};
           setHTML('clrmsg', msg('ok',
             (r.players||0)+' players, '+(r.groups||0)+' groups and '+
-            (r.signatures||0)+' signatures removed.'));
-          loadRegs();
+            (r.signatures||0)+' signatures removed from '+DSUI.esc(v)+'.'));
+          loadRegs(); loadSeasonRecords();
         });
       }).catch(function(e){ setHTML('clrmsg', msg('err',DSUI.esc(e.message))); });
     });
 
     loadRegToggle();
     loadRegs();
+    loadSeasonRecords();
+  }
+
+  /* money() is declared once, down in the groups section. */
+  function loadSeasonRecords(){
+    var host=document.getElementById('srecs'); if(!host) return;
+    DSAPI.seasonRecords().then(function(rows){
+      if(!rows || !rows.length){ host.innerHTML='<p class="muted">No seasons yet.</p>'; return; }
+      host.innerHTML=
+        '<table class="reg-table"><thead><tr>'+
+          '<th>Season</th><th>Players</th><th>Waivers</th><th>Groups</th>'+
+          '<th>Paid</th><th>Collected</th>'+
+        '</tr></thead><tbody>'+
+        rows.map(function(r){
+          return '<tr'+(r.is_current?' class="assigned"':'')+'>'+
+            '<td><b>'+DSUI.esc(r.label||r.season_id)+'</b>'+
+              (r.is_current?' <span class="pill pill-league">live</span>':'')+
+              '<div class="muted" style="font-size:.85rem">'+DSUI.esc(r.season_id)+'</div></td>'+
+            '<td>'+r.players+'</td>'+
+            '<td>'+r.waivers+'</td>'+
+            '<td>'+r.groups+'</td>'+
+            '<td>'+r.paid_groups+'</td>'+
+            '<td>'+money(r.revenue_cents)+'</td>'+
+          '</tr>';
+        }).join('')+'</tbody></table>';
+    }).catch(function(e){ setHTML('srecs', msg('err',DSUI.esc(e.message))); });
   }
 
   function loadRegToggle(){

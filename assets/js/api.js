@@ -220,6 +220,11 @@
           p_season: sn, p_paid: !!paid });
       });
     },
+    seasonRecords: function () {
+      return rpc('admin_season_records', { p_token: adminToken() });
+    },
+    /* confirm must now equal the season id, not the word CLEAR. The server
+       checks it too, so this is not merely a UI guard. */
     clearPlayers: function (season, confirm) {
       return withSeason(season, function (sn) {
         return rpc('admin_clear_players', { p_token: adminToken(),
