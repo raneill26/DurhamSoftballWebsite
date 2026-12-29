@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007214">
+<link rel="stylesheet" href="assets/css/site.css?v=t007216">
 </head>
 <body>
 <div data-header=""></div>
@@ -26,10 +26,10 @@
 </main>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007214"></script>
-<script src="assets/js/data.js?v=t007214"></script>
-<script src="assets/js/api.js?v=t007214"></script>
-<script src="assets/js/site.js?v=t007214"></script>
+<script src="assets/js/config.js?v=t007216"></script>
+<script src="assets/js/data.js?v=t007216"></script>
+<script src="assets/js/api.js?v=t007216"></script>
+<script src="assets/js/site.js?v=t007216"></script>
 <script>
 (function(){
   var root=document.getElementById('admin-root');
@@ -53,9 +53,19 @@
      Add to this list when the admin starts calling something new. */
   var NEEDS=['seasonRecords','assignGroup','setSchedulePublished','substitutes',
              'unmatchedWaivers','matchWaiver','findPlayers','tiers','groups',
-             'markGroupPaid','reissueWaiver'];
+             'markGroupPaid','reissueWaiver','setChampionOrder'];
+
+  /* Capabilities, not just names. A method can exist and still be the old
+     version with a missing argument, which is how champion order numbers
+     vanished: cached saveChampion never sent p_sort, so every new champion
+     saved as unnumbered and dropped to the bottom. Nothing errored. */
+  var NEEDS_FEATURES=['champion-sort','group-assign','schedule-publish',
+                      'sub-team','season-records','season-info','games-as-admin'];
+
   function STALE_CHECK(){
-    var missing=NEEDS.filter(function(m){ return typeof DSAPI[m]!=='function'; });
+    var have=DSAPI.FEATURES||[];
+    var missing=NEEDS.filter(function(m){ return typeof DSAPI[m]!=='function'; })
+      .concat(NEEDS_FEATURES.filter(function(f){ return have.indexOf(f)<0; }));
     if(!missing.length) return null;
     return '<strong>Your browser is running an old copy of the site.</strong> '+
       'Hard refresh this page: Cmd+Shift+R on a Mac, Ctrl+Shift+R on Windows. '+
@@ -287,6 +297,77 @@
     loadChamps();
   }
 
+  /* Edit everything about a champion in place, including replacing the photo.
+     Previously the only way to fix a typo was delete and re-add, which loses
+     the photo too. */
+  function drawChampEditor(box, c){
+    if(!c) return;
+    var u='e'+String(c.id).replace(/[^a-z0-9]/gi,'');   // unique, selector safe
+    box.innerHTML=
+      '<div class="field-row"><label>Season label</label>'+
+        '<input type="text" id="'+u+'l" value="'+DSUI.attr(c.label||'')+'"></div>'+
+      '<div class="field-row"><label>Winning team</label>'+
+        '<input type="text" id="'+u+'t" value="'+DSUI.attr(c.team_name||'')+'"></div>'+
+      '<div class="field-row"><label>League</label>'+
+        '<select class="field" id="'+u+'g" style="width:100%">'+
+          ['','A','B'].map(function(L){
+            return '<option value="'+L+'"'+(((c.league||'')===L)?' selected':'')+'>'+
+                   (L||'Not recorded')+'</option>';
+          }).join('')+'</select></div>'+
+      '<div class="field-row"><label>Order number</label>'+
+        '<input type="number" id="'+u+'n" value="'+(c.sort_order==null?'':c.sort_order)+'">'+
+        '<div class="hint">Higher sits nearer the top.</div></div>'+
+      '<div class="field-row"><label>Check photo</label>'+
+        '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">'+
+          '<span id="'+u+'prev">'+(c.photo_url
+            ? '<img src="'+DSUI.srcAttr(c.photo_url)+'" alt="" style="width:92px;height:70px;'+
+              'object-fit:cover;border-radius:var(--r-sm);border:1px solid var(--line-2)">'
+            : '<span class="muted">No photo</span>')+'</span>'+
+          '<label class="btn btn-outline btn-sm" style="cursor:pointer">Replace photo'+
+            '<input type="file" id="'+u+'f" accept="image/*" hidden></label>'+
+        '</div>'+
+        '<input type="hidden" id="'+u+'p" value="'+DSUI.attr(c.photo_url||'')+'">'+
+        '<div class="hint" id="'+u+'h"></div></div>'+
+      '<button class="btn btn-primary btn-sm" id="'+u+'save">Save changes</button> '+
+      '<button class="btn btn-outline btn-sm" id="'+u+'cancel">Cancel</button>'+
+      '<div id="'+u+'msg" style="margin-top:10px"></div>';
+
+    var g=function(s){ return document.getElementById(u+s); };
+
+    g('f').addEventListener('change',function(){
+      var f=this.files && this.files[0];
+      this.value='';
+      if(!f) return;
+      setHTML(u+'h','Uploading…');
+      DSAPI.uploadPhoto(f).then(function(url){
+        g('p').value=url;
+        setHTML(u+'prev','<img src="'+DSUI.srcAttr(url)+'" alt="" style="width:92px;height:70px;'+
+          'object-fit:cover;border-radius:var(--r-sm);border:1px solid var(--line-2)">');
+        setHTML(u+'h','Uploaded. Press Save changes to keep it.');
+      }).catch(function(e){ setHTML(u+'h',''); setHTML(u+'msg', msg('err',DSUI.esc(e.message))); });
+    });
+
+    g('cancel').addEventListener('click',function(){ loadChamps(); });
+
+    g('save').addEventListener('click',function(){
+      var b=this;
+      var label=g('l').value.trim();
+      if(!label) return setHTML(u+'msg', msg('err','Season label is required.'));
+      b.disabled=true; b.textContent='Saving…';
+      DSAPI.saveChampion({
+        id: c.id, label: label,
+        team_name: g('t').value.trim(),
+        league: g('g').value,
+        photo_url: g('p').value,
+        sort_order: g('n').value
+      }).then(loadChamps)
+        .catch(function(e){
+          b.disabled=false; b.textContent='Save changes';
+          setHTML(u+'msg', msg('err',DSUI.esc(e.message)));
+        });
+    });
+  }
+
   /* Upload straight to storage and keep the returned URL on the champion.
      Nothing is written to the photos table, which is the point: a photo in
      that library carries a season tag and gets filtered when the season
@@ -333,24 +414,31 @@
           (c.photo_url?'<img src="'+DSUI.srcAttr(c.photo_url)+'" alt="">':'<div></div>')+
           '<div class="meta"><b>'+DSUI.esc(c.label)+'</b>'+
           '<span>'+DSUI.esc([c.league,c.team_name].filter(Boolean).join(' League: ')||'Team not recorded')+
-          (c.photo_url?'':' &middot; no photo')+'</span></div>'+
+          (c.photo_url?'':' &middot; no photo')+
+          ' &middot; '+(c.sort_order==null
+            ? '<span style="color:var(--loss)">no order number</span>'
+            : 'order '+c.sort_order)+'</span></div>'+
           '<div style="display:flex;gap:8px;align-items:center">'+
-            '<input type="number" data-ord value="'+(c.sort_order==null?'':c.sort_order)+'" '+
-              'placeholder="order" style="width:84px" title="Higher sits nearer the top">'+
-            '<button class="btn btn-outline btn-sm" data-ordsave>Save</button>'+
+            '<button class="btn btn-outline btn-sm" data-edit>Edit</button>'+
             '<button class="btn btn-outline btn-sm" data-del style="color:var(--loss)">Delete</button>'+
-          '</div></div>';
+          '</div></div>'+
+          '<div class="form-card hide" data-editor="'+DSUI.attr(c.id)+'" style="margin:0 0 14px"></div>';
       }).join(''):'<p class="muted">No champions recorded yet.</p>';
 
-      host.querySelectorAll('[data-ordsave]').forEach(function(b){
+      /* Keep the loaded rows so the editor can be filled without refetching,
+         and so Cancel genuinely restores what was there. */
+      var byId={}; rows.forEach(function(c){ byId[c.id]=c; });
+
+      host.querySelectorAll('[data-edit]').forEach(function(b){
         b.addEventListener('click',function(){
           var item=b.closest('.admin-item');
           var id=item.getAttribute('data-id');
-          var v=item.querySelector('[data-ord]').value;
-          b.disabled=true; b.textContent='…';
-          DSAPI.setChampionOrder(id, v)
-            .then(loadChamps)
-            .catch(function(e){ b.disabled=false; b.textContent='Save'; alert(e.message); });
+          var box=host.querySelector('[data-editor="'+id.replace(/[^a-z0-9-]/gi,'')+'"]');
+          if(!box) return;
+          if(!box.classList.contains('hide')){ box.classList.add('hide'); b.textContent='Edit'; return; }
+          b.textContent='Close';
+          box.classList.remove('hide');
+          drawChampEditor(box, byId[id]);
         });
       });
 

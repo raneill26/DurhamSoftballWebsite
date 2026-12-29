@@ -103,6 +103,17 @@
   function adminToken(){ var s=loadAdmin(); if(!s) throw new Error('NO_ADMIN'); return s.token; }
 
   global.DSAPI = {
+    /* What this build of api.js can do. The admin lists what it needs and
+       refuses to run against a copy that is missing anything.
+
+       Checking that a method merely EXISTS is not enough: saveChampion
+       existed before it learned to send p_sort, so a cached copy silently
+       dropped the champion's order number and the record sorted to the
+       bottom with an empty box. A name here changes whenever a signature
+       does, so that failure becomes a sentence instead of a mystery. */
+    FEATURES: ['champion-sort','group-assign','schedule-publish','sub-team',
+               'season-records','season-info','games-as-admin'],
+
     configured: configured,
 
     /* The live season, from the database. Resolves to the config.js value only
