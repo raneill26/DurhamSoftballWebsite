@@ -234,6 +234,10 @@
     var played=sorted.some(function(r){return r.gp>0;});
     var lg=rows.length?rows[0].team.league:null;
     var cut=(opts.cut!=null)?opts.cut:((DS.PLAYOFF_CUT&&DS.PLAYOFF_CUT[lg])||0);
+    /* The cut line only means anything while the table is in standings order.
+       Re-sorted by RS or Diff, row 6 is not the sixth seed, so hide it. */
+    if(!(sk==='pct'&&sd==='desc')) cut=0;
+    if(cut>=sorted.length) cut=0;
     var head=[{k:'pos',t:'#',cls:'col-pos',s:false},{k:'team',t:'Team',cls:'col-team'},{k:'gp',t:'GP',s:false},
       {k:'w',t:'W'},{k:'l',t:'L'},{k:'t',t:'T',s:false},{k:'pct',t:'PCT'},{k:'rs',t:'RS'},{k:'ra',t:'RA'},
       {k:'diff',t:'Diff'},{k:'strk',t:'Strk',s:false},{k:'l5',t:'Last 5',s:false}]
@@ -276,7 +280,7 @@
         '<span class="key"><strong>GP</strong> games played</span>'+
         '<span class="key"><strong>PCT</strong> win pct</span>'+
         '<span class="key"><strong>RS/RA</strong> runs scored / allowed</span>'+
-        '<span class="key">Dashed line = '+(cut?'top-'+cut+' advance to the tournament':'playoff cut')+'</span>'+
+        (cut?'<span class="key">Dashed line = top '+cut+' advance to the tournament</span>':'')+
       '</div></div>';
   }
 

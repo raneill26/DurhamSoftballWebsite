@@ -140,9 +140,9 @@
     former:   'Past partner'
   };
 
-  /* Playoff cut per league. A League sends its top 8, B League its top 2,
-     to the end-of-season tournament. */
-  var PLAYOFF_CUT = { A: 8, B: 2 };
+  /* Playoff cut per league. A League sends its top 6, B League its top 2,
+     to the end-of-season tournament: an eight-team bracket. */
+  var PLAYOFF_CUT = { A: 6, B: 2 };
 
   /* ---------- Photos (from the league's own library) ---------- */
   /* Empty on purpose. The photo library lives in the database now: upload on
