@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007223">
+<link rel="stylesheet" href="assets/css/site.css?v=t007224">
 </head>
 <body>
 <div data-header=""></div>
@@ -26,10 +26,10 @@
 </main>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007223"></script>
-<script src="assets/js/data.js?v=t007223"></script>
-<script src="assets/js/api.js?v=t007223"></script>
-<script src="assets/js/site.js?v=t007223"></script>
+<script src="assets/js/config.js?v=t007224"></script>
+<script src="assets/js/data.js?v=t007224"></script>
+<script src="assets/js/api.js?v=t007224"></script>
+<script src="assets/js/site.js?v=t007224"></script>
 <script>
 (function(){
   var root=document.getElementById('admin-root');
@@ -55,7 +55,8 @@
              'unmatchedWaivers','matchWaiver','findPlayers','tiers','groups',
              'markGroupPaid','reissueWaiver','setChampionOrder',
              'playoffs','buildPlayoffs','saveBracket','deleteBracket',
-             'setPlayoffSeed','generatePlayoffRound','reschedulePlayoffRound'];
+             'setPlayoffSeed','generatePlayoffRound','reschedulePlayoffRound',
+             'reschedulePlayoffGame'];
 
   /* Capabilities, not just names. A method can exist and still be the old
      version with a missing argument, which is how champion order numbers
@@ -63,7 +64,7 @@
      saved as unnumbered and dropped to the bottom. Nothing errored. */
   var NEEDS_FEATURES=['champion-sort','group-assign','schedule-publish',
                       'sub-team','season-records','season-info','games-as-admin',
-                      'playoffs','playoff-reschedule'];
+                      'playoffs','playoff-reschedule','playoff-game-time'];
 
   function STALE_CHECK(){
     var have=DSAPI.FEATURES||[];
@@ -294,8 +295,10 @@
                must not, or a tournament entered after the fact can never
                be given its date. */
             (mine.length
-              ? '<button class="btn btn-primary btn-sm" data-when="'+DSUI.attr(b.bracket_id)+
-                '" data-round="'+r+'">Save date</button>'
+              ? '<button class="btn btn-outline btn-sm" data-when="'+DSUI.attr(b.bracket_id)+
+                '" data-round="'+r+'" title="Puts every game in this round on that date, '+
+                'spaced 55 minutes apart. Set an individual game below instead to keep its own time."'+
+                '>Set whole round</button>'
               : '')+
             '<button class="btn btn-outline btn-sm" data-gen="'+DSUI.attr(b.bracket_id)+'" data-round="'+r+'">'+
               (mine.length?'Redraw':'Generate')+'</button>'+
@@ -315,6 +318,13 @@
                 '<span'+(aw?' style="font-weight:700"':'')+'>'+
                   (g.away_seed?'<span class="muted">'+g.away_seed+'</span> ':'')+DSUI.esc(g.away_name)+'</span>'+
                 '<span style="flex:1"></span>'+
+                /* Each game carries its own date and time. Two games in a
+                   round are rarely an even 55 minutes apart once the day
+                   has actually been played. */
+                '<input type="date" data-gd="'+DSUI.attr(g.id)+'" style="max-width:142px" '+
+                  'value="'+DSUI.attr(g.game_date||'')+'" aria-label="Game date">'+
+                '<input type="text" data-gt="'+DSUI.attr(g.id)+'" style="max-width:72px" '+
+                  'value="'+DSUI.attr(g.game_time?String(g.game_time).slice(0,5):'')+'" aria-label="Start time">'+
                 '<button class="btn btn-outline btn-sm" data-save="'+DSUI.attr(g.id)+'">Save</button>'+
               '</div>';
             }).join('')+'</div>' : '')+
@@ -421,7 +431,7 @@
             ' to '+DSUI.esc(String(res.date))+'.'));
           setTimeout(reload,700);
         },function(e){
-          b.disabled=false; b.textContent='Save date';
+          b.disabled=false; b.textContent='Set whole round';
           setHTML('plmsg-'+bk,msg('err',DSUI.esc(e.message||String(e))));
         });
       });
@@ -450,10 +460,25 @@
         var id=b.getAttribute('data-save');
         var h=document.querySelector('[data-sc="'+id+'"][data-side="h"]');
         var a=document.querySelector('[data-sc="'+id+'"][data-side="a"]');
+        var d=document.querySelector('[data-gd="'+id+'"]');
+        var t=document.querySelector('[data-gt="'+id+'"]');
         var hv=(h.value||'').trim(), av=(a.value||'').trim();
-        if(hv===''||av==='') return alert('Enter both scores.');
+        var dv=(d&&d.value)||'', tv=((t&&t.value)||'').trim();
+        /* Scores and kick-off are separate edits. Changing a time on a game
+           that has not been played must not demand a score, and entering a
+           score must not require restating the date. */
+        var jobs=[];
+        if(hv!=='' || av!==''){
+          if(hv===''||av==='') return alert('Enter both scores, or clear both to just change the time.');
+          jobs.push(DSAPI.setScore(id,parseInt(hv,10),parseInt(av,10)));
+        }
+        if(dv||tv){
+          if(tv && !/^\d{1,2}:\d{2}$/.test(tv)) return alert('Time should look like 14:05.');
+          jobs.push(DSAPI.reschedulePlayoffGame(id,dv||null,tv||null));
+        }
+        if(!jobs.length) return alert('Nothing to save on that game yet.');
         b.disabled=true; b.textContent='Saving…';
-        DSAPI.setScore(id,parseInt(hv,10),parseInt(av,10)).then(function(){
+        Promise.all(jobs).then(function(){
           setTimeout(reload,400);
         },function(e){
           b.disabled=false; b.textContent='Save'; alert(e.message||String(e));

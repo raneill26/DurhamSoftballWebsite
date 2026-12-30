@@ -113,7 +113,7 @@
        does, so that failure becomes a sentence instead of a mystery. */
     FEATURES: ['champion-sort','group-assign','schedule-publish','sub-team',
                'season-records','season-info','games-as-admin','playoffs',
-               'playoff-reschedule'],
+               'playoff-reschedule','playoff-game-time'],
 
     configured: configured,
 
@@ -361,6 +361,12 @@
       return rpc('admin_reschedule_playoff_round', { p_token: adminToken(),
         p_bracket: bracketId, p_round: round, p_date: date,
         p_first_time: firstTime || '09:10', p_minutes: minutes || 55 });
+    },
+    /* One game, leaving the rest of the round alone. Either argument may be
+       null to change only the other. */
+    reschedulePlayoffGame: function (gameId, date, time) {
+      return rpc('admin_reschedule_playoff_game', { p_token: adminToken(),
+        p_game: gameId, p_date: date || null, p_time: time || null });
     },
     addPlayoffGame: function (g) {
       return rpc('admin_add_playoff_game', { p_token: adminToken(),

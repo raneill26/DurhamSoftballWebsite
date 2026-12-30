@@ -51,7 +51,39 @@ begin
   return jsonb_build_object('round', p_round, 'moved', v_n, 'date', p_date);
 end; $$;
 
+-- One game. The round-level version above spaces games evenly, which is how
+-- a slate is first laid out, but real games drift: a round can run two games
+-- at times that are nothing like 55 minutes apart. This moves a single game
+-- and leaves the rest of the round where it is.
+drop function if exists admin_reschedule_playoff_game(uuid, uuid, date, time);
+create or replace function admin_reschedule_playoff_game(
+  p_token uuid, p_game uuid, p_date date, p_time time)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare v_stage text; v_date date; v_time time;
+begin
+  if not is_admin(p_token) then raise exception 'not signed in' using errcode='28000'; end if;
+  select stage, game_date, game_time into v_stage, v_date, v_time
+    from games where id = p_game;
+  if v_stage is null then raise exception 'no such game'; end if;
+  if v_stage <> 'playoff' then
+    raise exception 'that is not a tournament game';
+  end if;
+
+  -- Either may be left out, so a time can be corrected without restating the
+  -- date and the other way round.
+  update games
+     set game_date = coalesce(p_date, v_date),
+         game_time = coalesce(p_time, v_time)
+   where id = p_game;
+
+  return jsonb_build_object('date', coalesce(p_date, v_date),
+                            'time', coalesce(p_time, v_time));
+end; $$;
+
 revoke all on function admin_reschedule_playoff_round(uuid, uuid, integer, date, time, integer)
   from public, anon, authenticated;
 grant execute on function admin_reschedule_playoff_round(uuid, uuid, integer, date, time, integer)
   to anon;
+revoke all on function admin_reschedule_playoff_game(uuid, uuid, date, time)
+  from public, anon, authenticated;
+grant execute on function admin_reschedule_playoff_game(uuid, uuid, date, time) to anon;
