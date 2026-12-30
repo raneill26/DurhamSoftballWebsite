@@ -318,6 +318,37 @@ begin
 end; $$;
 
 -- ---------------------------------------------------------------- rounds
+-- The order seeds are laid down the first round, so that the bracket halves
+-- come out right. Built by doubling: start with [1], and at each size every
+-- seed s gains its opposite, size + 1 - s, beside it.
+--
+--   2   1 2
+--   4   1 4  2 3
+--   8   1 8  4 5  2 7  3 6
+--  16   1 16  8 9  4 13  5 12  2 15  7 10  3 14  6 11
+--
+-- Reading it two at a time gives the first round, and adjacent games then
+-- feed the next round. Pairing 1v8 with 2v7 instead, which is what this
+-- replaces, would have sent the top two seeds into the same semifinal: in
+-- 2026 that would have been Bull City against Housing in the last four
+-- rather than the final.
+drop function if exists bracket_seed_order(integer);
+create or replace function bracket_seed_order(p_size integer)
+returns integer[] language plpgsql immutable set search_path = public, extensions as $$
+declare v_ord integer[] := array[1]; v_new integer[]; v_m integer := 1; v_s integer;
+begin
+  while v_m < p_size loop
+    v_m := v_m * 2;
+    v_new := '{}';
+    foreach v_s in array v_ord loop
+      v_new := v_new || v_s || (v_m + 1 - v_s);
+    end loop;
+    v_ord := v_new;
+  end loop;
+  return v_ord;
+end; $$;
+revoke all on function bracket_seed_order(integer) from public, anon, authenticated;
+
 -- Generate one round of a bracket.
 --
 -- Round 1 pairs the seeds the usual way: 1 v 8, 2 v 7, 3 v 6, 4 v 5, so the
@@ -334,6 +365,7 @@ declare
   v_rounds integer; v_pairs integer; v_label text;
   v_i integer; v_home text; v_away text; v_hs integer; v_as integer;
   v_made integer := 0; v_played integer;
+  v_ord integer[];
   r record;
 begin
   if not is_admin(p_token) then raise exception 'not signed in' using errcode='28000'; end if;
@@ -366,8 +398,9 @@ begin
 
   for v_i in 1 .. v_pairs loop
     if p_round = 1 then
-      -- 1 v size, 2 v size-1, ...
-      v_hs := v_i; v_as := v_size + 1 - v_i;
+      -- Seeds in bracket order, read two at a time.
+      v_ord := bracket_seed_order(v_size);
+      v_hs := v_ord[v_i * 2 - 1]; v_as := v_ord[v_i * 2];
       select team_id into v_home from playoff_seeds where bracket_id = p_bracket and seed = v_hs;
       select team_id into v_away from playoff_seeds where bracket_id = p_bracket and seed = v_as;
     else
@@ -402,12 +435,30 @@ begin
     insert into games (season_id, game_date, game_time, home_team, away_team,
                        league, venue, status, stage, bracket_id,
                        round, round_label, slot, home_seed, away_seed)
-    values (v_season, p_date,
-            p_first_time + ((v_i - 1) * p_minutes || ' minutes')::interval,
+    values (v_season, p_date, p_first_time,
             v_home, v_away, null, v_venue, 'scheduled', 'playoff', p_bracket,
             p_round, v_label, v_i, v_hs, v_as);
     v_made := v_made + 1;
   end loop;
+
+  -- Times go on afterwards, because the order of play is not the order of
+  -- the bracket. The best matchup closes the round, so a day builds towards
+  -- the top seeds rather than opening with them: with eight teams that puts
+  -- 4 v 5 first and 1 v 8 last. Slot still decides who plays whom, so the
+  -- bracket drawing is unaffected.
+  with ranked as (
+    select g.id,
+           row_number() over (
+             order by least(coalesce(g.home_seed, 99), coalesce(g.away_seed, 99)) desc,
+                      g.slot
+           ) - 1 as k
+    from games g
+    where g.bracket_id = p_bracket and g.round = p_round and g.stage = 'playoff'
+  )
+  update games g
+     set game_time = p_first_time + (r.k * p_minutes || ' minutes')::interval
+    from ranked r
+   where r.id = g.id;
 
   return jsonb_build_object('round', p_round, 'label', v_label,
                             'created', v_made, 'expected', v_pairs);

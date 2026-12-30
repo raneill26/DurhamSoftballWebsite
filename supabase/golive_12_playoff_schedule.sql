@@ -30,20 +30,22 @@ begin
     raise exception 'no such bracket';
   end if;
 
-  -- Games keep their slot order and go out at the usual interval, so a round
-  -- reads the same way the generator would have written it. Played games are
-  -- moved too: a result does not stop the date being corrected, and nothing
-  -- here can touch a score.
+  -- Same order of play the generator uses: worst matchup first, best last,
+  -- so the round builds towards the top seeds. Played games are moved too,
+  -- because a result does not stop a date being corrected, and nothing here
+  -- can touch a score.
   for r in
-    select g.id, g.slot
+    select g.id,
+           row_number() over (
+             order by least(coalesce(g.home_seed, 99), coalesce(g.away_seed, 99)) desc,
+                      g.slot
+           ) - 1 as k
     from games g
     where g.bracket_id = p_bracket and g.round = p_round and g.stage = 'playoff'
-    order by g.slot, g.game_time
   loop
     update games
        set game_date = p_date,
-           game_time = p_first_time
-                     + ((coalesce(r.slot, v_n + 1) - 1) * p_minutes || ' minutes')::interval
+           game_time = p_first_time + (r.k * p_minutes || ' minutes')::interval
      where id = r.id;
     v_n := v_n + 1;
   end loop;
