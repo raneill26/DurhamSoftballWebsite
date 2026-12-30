@@ -59,10 +59,18 @@
     '<main class="section"><div class="wrap wrap-narrow">'+
       '<div class="prose">'+
         '<h2>About '+DSUI.esc(org.name)+'</h2>'+
-        (org.blurb
-          ? '<p>'+DSUI.esc(org.blurb)+'</p>'
-          : '<p class="muted">A full description of this organization has not been added yet. '+
-            'Their write-up on the current league site is linked below.</p>')+
+        /* profile is the long write-up, blurb the short summary. Fall back to
+           blurb so a partner who only has the short version still reads as a
+           page rather than an apology. Blank lines become paragraphs, which
+           is what lets a charity send several and have them look right. */
+        (function(){
+          var text = org.profile || org.blurb;
+          if(!text) return '<p class="muted">A description of this organization has not been '+
+            'added yet. Email playncinc@gmail.com if you can help us write one.</p>';
+          return String(text).split(/\n{2,}/).map(function(p){
+            return '<p>'+DSUI.esc(p.trim())+'</p>';
+          }).join('');
+        })()+
 
         '<h2>Their connection to the league</h2>'+
         (org.partnerStatus==='active'
@@ -75,8 +83,10 @@
       '</div>'+
 
       '<div class="btn-row" style="margin-top:30px">'+
+        /* The charity's own website stays. The link to their page on the old
+           WordPress site is gone: this site replaces it, so following it
+           would land a visitor on the thing being switched off. */
         (org.site?'<a class="btn btn-primary" href="'+DSUI.srcAttr(org.site)+'" target="_blank" rel="noopener">Visit their website</a>':'')+
-        (org.url?'<a class="btn btn-outline" href="'+DSUI.srcAttr(org.url)+'" target="_blank" rel="noopener">Their page on the current site</a>':'')+
         /* data-donate, wired by site.js from DS_CONFIG.DONATE_URL. This page
            renders after init() runs, so wire it again below. */
         '<a class="btn btn-outline" data-donate>Donate to the pool</a>'+

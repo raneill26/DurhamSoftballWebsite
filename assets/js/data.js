@@ -104,9 +104,14 @@
   function applyOrgs(rows){
     if(!rows || !rows.length) return false;
     DB_ORGS = rows.map(function(r){
+      /* No url any more: that was legacy_url, pointing at the WordPress site
+         this one replaces. list_organizations stopped returning it.
+
+         blurb is the short summary for cards and the homepage. profile is
+         the full write-up on the partner's own page. */
       return { id:r.id, name:r.name, short:r.short_name || r.name, logo:r.logo_url || '',
-               url:r.legacy_url || '', site:r.website || '', cause:r.cause || '',
-               blurb:r.blurb || '', photo:photoFor(r.id),
+               site:r.website || '', cause:r.cause || '',
+               blurb:r.blurb || '', profile:r.profile || '', photo:photoFor(r.id),
                partnerStatus:r.status, league:r.league || null,
                isTeam: r.status === 'active' && !!r.league };
     });

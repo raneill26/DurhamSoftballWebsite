@@ -280,7 +280,10 @@
     saveOrg: function (o) {
       return rpc('admin_save_org', { p_token: adminToken(), p_id: o.id, p_name: o.name,
         p_short: o.short_name || null, p_cause: o.cause || null, p_blurb: o.blurb || null,
-        p_logo: o.logo_url || null, p_website: o.website || null, p_legacy: o.legacy_url || null,
+        /* p_profile is the long write-up for the partner's own page. p_legacy
+           is gone: it pointed at the old WordPress site this one replaces. */
+        p_profile: o.profile || null,
+        p_logo: o.logo_url || null, p_website: o.website || null,
         p_status: o.status, p_season: o.season_id || null, p_league: o.league || null });
     },
     deleteOrg: function (id) { return rpc('admin_delete_org', { p_token: adminToken(), p_id: id }); },
