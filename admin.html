@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007222">
+<link rel="stylesheet" href="assets/css/site.css?v=t007223">
 </head>
 <body>
 <div data-header=""></div>
@@ -26,10 +26,10 @@
 </main>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007222"></script>
-<script src="assets/js/data.js?v=t007222"></script>
-<script src="assets/js/api.js?v=t007222"></script>
-<script src="assets/js/site.js?v=t007222"></script>
+<script src="assets/js/config.js?v=t007223"></script>
+<script src="assets/js/data.js?v=t007223"></script>
+<script src="assets/js/api.js?v=t007223"></script>
+<script src="assets/js/site.js?v=t007223"></script>
 <script>
 (function(){
   var root=document.getElementById('admin-root');
@@ -55,7 +55,7 @@
              'unmatchedWaivers','matchWaiver','findPlayers','tiers','groups',
              'markGroupPaid','reissueWaiver','setChampionOrder',
              'playoffs','buildPlayoffs','saveBracket','deleteBracket',
-             'setPlayoffSeed','generatePlayoffRound'];
+             'setPlayoffSeed','generatePlayoffRound','reschedulePlayoffRound'];
 
   /* Capabilities, not just names. A method can exist and still be the old
      version with a missing argument, which is how champion order numbers
@@ -63,7 +63,7 @@
      saved as unnumbered and dropped to the bottom. Nothing errored. */
   var NEEDS_FEATURES=['champion-sort','group-assign','schedule-publish',
                       'sub-team','season-records','season-info','games-as-admin',
-                      'playoffs'];
+                      'playoffs','playoff-reschedule'];
 
   function STALE_CHECK(){
     var have=DSAPI.FEATURES||[];
@@ -274,6 +274,12 @@
         var mine=games.filter(function(g){return (g.round||1)===r;})
                       .sort(function(x,y){return (x.slot||0)-(y.slot||0);});
         var played=mine.filter(function(g){return g.home_score!=null;}).length;
+        /* Show when the round is actually scheduled. These boxes used to be
+           blank every time because they only fed the generator and were
+           never filled from the games, which made a saved date look lost. */
+        var curDate=(mine[0]&&mine[0].game_date)||'';
+        var curTime=(mine[0]&&mine[0].game_time)?String(mine[0].game_time).slice(0,5):'09:10';
+        var key=DSUI.attr(b.bracket_id)+'-'+r;
         roundBlocks+=
           '<div class="pl-round"><div class="pl-round-head">'+
             '<strong>'+DSUI.esc(roundName(size,r))+'</strong>'+
@@ -281,10 +287,18 @@
               (mine.length? mine.length+' game'+(mine.length===1?'':'s')+', '+played+' played'
                           : 'not generated')+'</span>'+
             '<span style="flex:1"></span>'+
-            '<input type="date" data-gdate="'+DSUI.attr(b.bracket_id)+'-'+r+'" style="max-width:150px">'+
-            '<input type="text" value="09:10" data-gtime="'+DSUI.attr(b.bracket_id)+'-'+r+'" style="max-width:80px">'+
+            '<input type="date" value="'+DSUI.attr(curDate)+'" data-gdate="'+key+'" style="max-width:150px">'+
+            '<input type="text" value="'+DSUI.attr(curTime)+'" data-gtime="'+key+'" style="max-width:80px">'+
+            /* Saving the date and redrawing the round are different jobs.
+               Redrawing refuses once a game has been played; dating one
+               must not, or a tournament entered after the fact can never
+               be given its date. */
+            (mine.length
+              ? '<button class="btn btn-primary btn-sm" data-when="'+DSUI.attr(b.bracket_id)+
+                '" data-round="'+r+'">Save date</button>'
+              : '')+
             '<button class="btn btn-outline btn-sm" data-gen="'+DSUI.attr(b.bracket_id)+'" data-round="'+r+'">'+
-              (mine.length?'Regenerate':'Generate')+'</button>'+
+              (mine.length?'Redraw':'Generate')+'</button>'+
           '</div>'+
           (mine.length? '<div class="pl-games">'+mine.map(function(g){
               var done=g.home_score!=null&&g.away_score!=null;
@@ -392,6 +406,24 @@
         DSAPI.setPlayoffSeed(bk,parseInt(sel.getAttribute('data-seed'),10),sel.value||null)
           .then(function(){ setHTML('plmsg-'+bk,msg('ok','Seed saved.')); },
                 function(e){ setHTML('plmsg-'+bk,msg('err',DSUI.esc(e.message||String(e)))); reload(); });
+      });
+    });
+
+    document.querySelectorAll('[data-when]').forEach(function(b){
+      b.addEventListener('click',function(){
+        var bk=b.getAttribute('data-when'), r=parseInt(b.getAttribute('data-round'),10);
+        var d=document.querySelector('[data-gdate="'+bk+'-'+r+'"]');
+        var t=document.querySelector('[data-gtime="'+bk+'-'+r+'"]');
+        if(!d||!d.value) return setHTML('plmsg-'+bk,msg('err','Pick a date first.'));
+        b.disabled=true; b.textContent='Saving…';
+        DSAPI.reschedulePlayoffRound(bk,r,d.value,(t&&t.value)||'09:10',55).then(function(res){
+          setHTML('plmsg-'+bk,msg('ok','Moved '+res.moved+' game'+(res.moved===1?'':'s')+
+            ' to '+DSUI.esc(String(res.date))+'.'));
+          setTimeout(reload,700);
+        },function(e){
+          b.disabled=false; b.textContent='Save date';
+          setHTML('plmsg-'+bk,msg('err',DSUI.esc(e.message||String(e))));
+        });
       });
     });
 

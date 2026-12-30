@@ -112,7 +112,8 @@
        bottom with an empty box. A name here changes whenever a signature
        does, so that failure becomes a sentence instead of a mystery. */
     FEATURES: ['champion-sort','group-assign','schedule-publish','sub-team',
-               'season-records','season-info','games-as-admin','playoffs'],
+               'season-records','season-info','games-as-admin','playoffs',
+               'playoff-reschedule'],
 
     configured: configured,
 
@@ -353,6 +354,13 @@
       return rpc('admin_generate_playoff_round', { p_token: adminToken(),
         p_bracket: bracketId, p_round: round, p_date: date,
         p_first_time: firstTime || '09:00', p_minutes: minutes || 55 });
+    },
+    /* Moves an existing round's games to a date. Does not redraw them, so it
+       works on a tournament that has already been played. */
+    reschedulePlayoffRound: function (bracketId, round, date, firstTime, minutes) {
+      return rpc('admin_reschedule_playoff_round', { p_token: adminToken(),
+        p_bracket: bracketId, p_round: round, p_date: date,
+        p_first_time: firstTime || '09:10', p_minutes: minutes || 55 });
     },
     addPlayoffGame: function (g) {
       return rpc('admin_add_playoff_game', { p_token: adminToken(),
