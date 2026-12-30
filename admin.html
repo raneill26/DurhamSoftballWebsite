@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007218">
+<link rel="stylesheet" href="assets/css/site.css?v=t007221">
 </head>
 <body>
 <div data-header=""></div>
@@ -26,10 +26,10 @@
 </main>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007218"></script>
-<script src="assets/js/data.js?v=t007218"></script>
-<script src="assets/js/api.js?v=t007218"></script>
-<script src="assets/js/site.js?v=t007218"></script>
+<script src="assets/js/config.js?v=t007221"></script>
+<script src="assets/js/data.js?v=t007221"></script>
+<script src="assets/js/api.js?v=t007221"></script>
+<script src="assets/js/site.js?v=t007221"></script>
 <script>
 (function(){
   var root=document.getElementById('admin-root');
@@ -53,14 +53,17 @@
      Add to this list when the admin starts calling something new. */
   var NEEDS=['seasonRecords','assignGroup','setSchedulePublished','substitutes',
              'unmatchedWaivers','matchWaiver','findPlayers','tiers','groups',
-             'markGroupPaid','reissueWaiver','setChampionOrder'];
+             'markGroupPaid','reissueWaiver','setChampionOrder',
+             'playoffs','buildPlayoffs','saveBracket','deleteBracket',
+             'setPlayoffSeed','generatePlayoffRound'];
 
   /* Capabilities, not just names. A method can exist and still be the old
      version with a missing argument, which is how champion order numbers
      vanished: cached saveChampion never sent p_sort, so every new champion
      saved as unnumbered and dropped to the bottom. Nothing errored. */
   var NEEDS_FEATURES=['champion-sort','group-assign','schedule-publish',
-                      'sub-team','season-records','season-info','games-as-admin'];
+                      'sub-team','season-records','season-info','games-as-admin',
+                      'playoffs'];
 
   function STALE_CHECK(){
     var have=DSAPI.FEATURES||[];
@@ -120,7 +123,7 @@
   function shell(){
     root.innerHTML=
       '<div class="admin-tabs">'+
-        ['registration','groups','rosters','results','photos','champions','seasons','schedule','partners','passcodes'].map(function(t){
+        ['registration','groups','rosters','results','playoffs','photos','champions','seasons','schedule','partners','passcodes'].map(function(t){
           return '<button data-tab="'+t+'" aria-selected="'+(t===tab)+'">'+t+'</button>';
         }).join('')+
         '<span style="margin-left:auto"></span>'+
@@ -136,10 +139,296 @@
     });
     ({registration:registrationPanel,groups:groupsPanel,partners:partnersPanel,photos:photosPanel,
       schedule:schedulePanel,results:resultsPanel,rosters:rostersPanel,champions:champsPanel,
-      seasons:seasonsPanel,passcodes:passPanel})[tab]();
+      seasons:seasonsPanel,passcodes:passPanel,playoffs:playoffsPanel})[tab]();
   }
 
   function panel(html){ setHTML('panel', html); }
+
+  /* ---------------- playoffs ----------------
+     Three things happen here, in order: lay the brackets out, fill the
+     seats, then generate each round once the one before it has been played.
+     "Build from standings" does the first two in one go for the format the
+     rule book calls for; everything it produces is editable afterwards. */
+  function playoffsPanel(){
+    panel('<p class="muted">Loading the live season…</p>');
+    /* The season's games too: seeding needs the whole schedule, not just the
+       team list, because the tie-breakers read head-to-head results. */
+    ensureTeams(true)
+      .then(function(){ return DS.loadSchedule(ST.season); })
+      .then(drawPlayoffs, drawPlayoffs);
+  }
+
+  /* Each league in seeding order, tie-breakers applied. One implementation,
+     shared with the public standings table, so the two cannot drift. */
+  function seedOrders(){
+    var all = DS.computeStandings(DS.RESULTS);
+    var out = { A:[], B:[], unresolved:[] };
+    ['A','B'].forEach(function(lg){
+      var rows = all.filter(function(r){ return r.team.league===lg; });
+      if(!rows.length) return;
+      var s = DS.seedingOrder(rows, DS.RESULTS);
+      out[lg] = s.order.map(function(r){ return r.team.id; });
+      s.unresolved.forEach(function(g){ out.unresolved.push({ league:lg, ids:g }); });
+    });
+    return out;
+  }
+
+  function roundsIn(size){ return size===16?4:size===8?3:size===4?2:size===2?1:0; }
+  function roundName(size,r){
+    var back=roundsIn(size)-r;
+    return back===0?'Final':back===1?'Semifinal':back===2?'Quarterfinal':'Round '+r;
+  }
+
+  function drawPlayoffs(){
+    if(!ST.list.length){
+      return panel(msg('err','<strong>The live season ('+DSUI.esc(ST.season||'none')+
+        ') has no teams.</strong> Add teams on the Seasons tab before drawing a tournament.'));
+    }
+    panel('<p class="muted">Loading brackets…</p>');
+    DSAPI.playoffs(ST.season,true).then(function(rows){
+      renderPlayoffs(rows||[]);
+    },function(e){
+      panel(msg('err','Could not load the brackets: '+DSUI.esc(e.message||String(e))+
+        '<br><span class="muted">Have you run <code>supabase/golive_10_playoffs.sql</code> '+
+        'and <code>supabase/golive_11_playoff_admin.sql</code>?</span>'));
+    });
+  }
+
+  /* What the seeds will be, shown before anything is built, so a wrong order
+     is caught here rather than after the bracket is drawn. Any tie the rule
+     book cannot settle is called out by name. */
+  function seedPreview(){
+    var o;
+    try { o = seedOrders(); } catch(e){ return ''; }
+    if(!o.A.length && !o.B.length){
+      return '<p class="muted" style="font-size:.88rem;margin:14px 0 0">'+
+        'No results yet, so there is nothing to seed from.</p>';
+    }
+    var nm=function(id){ return (ST.byId[id]&&ST.byId[id].name)||id; };
+    var col=function(lg){
+      if(!o[lg].length) return '';
+      return '<div style="min-width:220px"><div class="muted" style="font-size:.78rem;'+
+        'letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px">'+lg+' League</div>'+
+        '<ol style="margin:0;padding-left:22px;font-size:.88rem;line-height:1.7">'+
+        o[lg].map(function(id){ return '<li>'+DSUI.esc(nm(id))+'</li>'; }).join('')+'</ol></div>';
+    };
+    var warn='';
+    if(o.unresolved.length){
+      warn=msg('warn','<strong>Still level after every tie-breaker:</strong> '+
+        o.unresolved.map(function(g){
+          return g.league+' League &mdash; '+g.ids.map(nm).map(DSUI.esc).join(' and ');
+        }).join('; ')+'. The rule book has nothing further to separate them, so they are '+
+        'in a fixed order here. Set those seeds by hand after building.');
+    }
+    return '<details style="margin-top:16px"><summary class="muted" style="cursor:pointer;'+
+      'font-size:.9rem">Seeding order these brackets will use</summary>'+
+      '<div style="display:flex;gap:30px;flex-wrap:wrap;margin-top:12px">'+
+      col('A')+col('B')+'</div>'+warn+
+      '<p class="muted" style="font-size:.85rem;margin:12px 0 0">Head-to-head among the tied '+
+      'teams, then wins against the top 4 and top 8 outside the tie, then head-to-head runs '+
+      'scored, then run differential. Matches the public standings table.</p></details>';
+  }
+
+  function renderPlayoffs(BK){
+    var teamOpts=function(sel){
+      return '<option value="">—</option>'+ST.list.map(function(t){
+        return '<option value="'+DSUI.attr(t.id)+'"'+(t.id===sel?' selected':'')+'>'+
+          DSUI.esc(t.name)+' ('+DSUI.esc(t.league)+')</option>';
+      }).join('');
+    };
+
+    var head=
+      '<div class="legend" style="margin-bottom:18px">'+
+        '<span class="legend-item"><strong>Live season:</strong> '+DSUI.esc(ST.season)+'</span>'+
+        '<span class="legend-item">'+ST.list.length+' teams</span>'+
+        '<span class="legend-item muted">Tournament games never count toward the standings.</span>'+
+      '</div>'+
+      '<div class="form-card"><h2 class="h-sm" style="margin-bottom:6px">Build from the standings</h2>'+
+      '<p class="muted" style="font-size:.9rem;margin-bottom:14px">Lays out the brackets for this '+
+      'league size and seeds them from the final regular-season table. With two leagues and two '+
+      'weeks that is the top 6 of A plus the top 2 of B in the Championship, the rest of A plus the '+
+      'next of B in the Consolation, and whoever is left in a third bracket. One league follows the '+
+      'rule book: 1st&ndash;8th, then 9th&ndash;12th, then any pair left over. It refuses to run if a '+
+      'playoff game has already been played.</p>'+
+      '<div class="field-row"><label for="pw">Weeks for playoffs</label>'+
+        '<select id="pw"><option value="2">2 weeks</option><option value="1">1 week</option></select></div>'+
+      '<button class="btn btn-primary" id="pbuild">Build brackets</button>'+
+      '<span class="muted" style="margin-left:12px;font-size:.88rem">Replaces any unplayed bracket.</span>'+
+      seedPreview()+
+      '<div id="pbmsg" style="margin-top:12px"></div></div>';
+
+    var body = BK.length ? BK.map(function(b){
+      var size=b.bracket_size, seeds={}, rounds=roundsIn(size);
+      (b.seeds||[]).forEach(function(s){ seeds[s.seed]=s; });
+      var games=b.games||[];
+
+      var seatRows='';
+      for(var s=1;s<=size;s++){
+        seatRows+='<div class="field-row"><label>Seed '+s+'</label>'+
+          '<select data-seed="'+s+'" data-bk="'+DSUI.attr(b.bracket_id)+'">'+
+          teamOpts(seeds[s]&&seeds[s].team_id)+'</select></div>';
+      }
+
+      var roundBlocks='';
+      for(var r=1;r<=rounds;r++){
+        var mine=games.filter(function(g){return (g.round||1)===r;})
+                      .sort(function(x,y){return (x.slot||0)-(y.slot||0);});
+        var played=mine.filter(function(g){return g.home_score!=null;}).length;
+        roundBlocks+=
+          '<div class="pl-round"><div class="pl-round-head">'+
+            '<strong>'+DSUI.esc(roundName(size,r))+'</strong>'+
+            '<span class="muted" style="font-size:.85rem">'+
+              (mine.length? mine.length+' game'+(mine.length===1?'':'s')+', '+played+' played'
+                          : 'not generated')+'</span>'+
+            '<span style="flex:1"></span>'+
+            '<input type="date" data-gdate="'+DSUI.attr(b.bracket_id)+'-'+r+'" style="max-width:150px">'+
+            '<input type="text" value="09:10" data-gtime="'+DSUI.attr(b.bracket_id)+'-'+r+'" style="max-width:80px">'+
+            '<button class="btn btn-outline btn-sm" data-gen="'+DSUI.attr(b.bracket_id)+'" data-round="'+r+'">'+
+              (mine.length?'Regenerate':'Generate')+'</button>'+
+          '</div>'+
+          (mine.length? '<div class="pl-games">'+mine.map(function(g){
+              var done=g.home_score!=null&&g.away_score!=null;
+              var hw=done&&g.home_score>g.away_score, aw=done&&g.away_score>g.home_score;
+              return '<div class="pl-game">'+
+                '<span class="muted" style="min-width:26px">'+(g.slot||'')+'</span>'+
+                '<span'+(hw?' style="font-weight:700"':'')+'>'+
+                  (g.home_seed?'<span class="muted">'+g.home_seed+'</span> ':'')+DSUI.esc(g.home_name)+'</span>'+
+                '<input type="text" inputmode="numeric" data-sc="'+DSUI.attr(g.id)+'" data-side="h" value="'+
+                  (g.home_score!=null?g.home_score:'')+'">'+
+                '<span class="muted">v</span>'+
+                '<input type="text" inputmode="numeric" data-sc="'+DSUI.attr(g.id)+'" data-side="a" value="'+
+                  (g.away_score!=null?g.away_score:'')+'">'+
+                '<span'+(aw?' style="font-weight:700"':'')+'>'+
+                  (g.away_seed?'<span class="muted">'+g.away_seed+'</span> ':'')+DSUI.esc(g.away_name)+'</span>'+
+                '<span style="flex:1"></span>'+
+                '<button class="btn btn-outline btn-sm" data-save="'+DSUI.attr(g.id)+'">Save</button>'+
+              '</div>';
+            }).join('')+'</div>' : '')+
+        '</div>';
+      }
+
+      return '<div class="form-card">'+
+        '<div style="display:flex;align-items:center;gap:12px;margin-bottom:4px">'+
+          '<h2 class="h-sm" style="margin:0">'+DSUI.esc(b.bracket_name)+'</h2>'+
+          '<span class="pill pill-outline">'+size+' teams</span>'+
+          '<span style="flex:1"></span>'+
+          '<button class="btn btn-outline btn-sm" data-delbk="'+DSUI.attr(b.bracket_id)+'" '+
+            'data-name="'+DSUI.attr(b.bracket_name)+'" style="color:var(--clay)">Delete bracket</button>'+
+        '</div>'+
+        (b.bracket_note?'<p class="muted" style="font-size:.88rem;margin:0 0 12px">'+
+          DSUI.esc(b.bracket_note)+'</p>':'')+
+        '<details style="margin-bottom:14px"><summary class="muted" style="cursor:pointer;font-size:.9rem">'+
+          'Seeding</summary><div style="margin-top:12px">'+seatRows+
+          '<p class="muted" style="font-size:.85rem;margin:8px 0 0">Changing a seed takes effect '+
+          'immediately. Regenerate the first round afterwards to redraw the matchups.</p></div></details>'+
+        roundBlocks+
+        '<div id="plmsg-'+DSUI.attr(b.bracket_id)+'" style="margin-top:10px"></div>'+
+      '</div>';
+    }).join('')
+    : msg('warn','<strong>No brackets yet.</strong> Use "Build brackets" above, '+
+          'or add one by hand below.');
+
+    var adder=
+      '<div class="form-card"><h2 class="h-sm" style="margin-bottom:14px">Add a bracket by hand</h2>'+
+      '<div class="field-row"><label for="nbname">Name</label>'+
+        '<input type="text" id="nbname" placeholder="Third Consolation"></div>'+
+      '<div class="field-row"><label for="nbsize">Teams</label>'+
+        '<select id="nbsize"><option>2</option><option>4</option><option selected>8</option>'+
+        '<option>16</option></select></div>'+
+      '<button class="btn btn-outline" id="nbadd">Add bracket</button>'+
+      '<div id="nbmsg" style="margin-top:12px"></div></div>';
+
+    panel(head+body+adder);
+    wirePlayoffs();
+  }
+
+  function wirePlayoffs(){
+    var el=function(id){return document.getElementById(id);};
+    var reload=function(){ drawPlayoffs(); };
+
+    var build=el('pbuild');
+    if(build) build.addEventListener('click',function(){
+      var weeks=parseInt(el('pw').value,10)||2;
+      var o;
+      try { o=seedOrders(); }
+      catch(e){ return setHTML('pbmsg',msg('err','Could not work out the seeding order: '+
+        DSUI.esc(e.message||String(e)))); }
+      if(!o.A.length && !o.B.length){
+        return setHTML('pbmsg',msg('err','No results yet, so there is nothing to seed from.'));
+      }
+      build.disabled=true; build.textContent='Building…';
+      DSAPI.buildPlayoffs(ST.season,weeks,o.A,o.B).then(function(r){
+        setHTML('pbmsg',msg(r&&r.tiebreakers===false?'warn':'ok',
+          'Built '+((r&&r.brackets&&r.brackets.length)||0)+' bracket(s).'+
+          (r&&r.note?' '+DSUI.esc(r.note):'')));
+        setTimeout(reload,700);
+      },function(e){
+        build.disabled=false; build.textContent='Build brackets';
+        setHTML('pbmsg',msg('err',DSUI.esc(e.message||String(e))));
+      });
+    });
+
+    var add=el('nbadd');
+    if(add) add.addEventListener('click',function(){
+      var name=(el('nbname').value||'').trim();
+      if(!name) return setHTML('nbmsg',msg('err','Give the bracket a name.'));
+      DSAPI.saveBracket(ST.season,{name:name,size:parseInt(el('nbsize').value,10)})
+        .then(reload,function(e){ setHTML('nbmsg',msg('err',DSUI.esc(e.message||String(e)))); });
+    });
+
+    document.querySelectorAll('[data-delbk]').forEach(function(b){
+      b.addEventListener('click',function(){
+        var nm=b.getAttribute('data-name');
+        if(!confirm('Delete the '+nm+' bracket? Its seeds and games go with it.')) return;
+        DSAPI.deleteBracket(b.getAttribute('data-delbk')).then(reload,function(e){
+          alert(e.message||String(e));
+        });
+      });
+    });
+
+    document.querySelectorAll('[data-seed]').forEach(function(sel){
+      sel.addEventListener('change',function(){
+        var bk=sel.getAttribute('data-bk');
+        DSAPI.setPlayoffSeed(bk,parseInt(sel.getAttribute('data-seed'),10),sel.value||null)
+          .then(function(){ setHTML('plmsg-'+bk,msg('ok','Seed saved.')); },
+                function(e){ setHTML('plmsg-'+bk,msg('err',DSUI.esc(e.message||String(e)))); reload(); });
+      });
+    });
+
+    document.querySelectorAll('[data-gen]').forEach(function(b){
+      b.addEventListener('click',function(){
+        var bk=b.getAttribute('data-gen'), r=parseInt(b.getAttribute('data-round'),10);
+        var d=document.querySelector('[data-gdate="'+bk+'-'+r+'"]');
+        var t=document.querySelector('[data-gtime="'+bk+'-'+r+'"]');
+        if(!d||!d.value) return setHTML('plmsg-'+bk,msg('err','Pick a date for that round first.'));
+        b.disabled=true; b.textContent='Generating…';
+        DSAPI.generatePlayoffRound(bk,r,d.value,(t&&t.value)||'09:10',55).then(function(res){
+          setHTML('plmsg-'+bk,msg('ok','Created '+res.created+' of '+res.expected+' '+
+            DSUI.esc(res.label)+' game(s).'));
+          setTimeout(reload,700);
+        },function(e){
+          b.disabled=false; b.textContent='Generate';
+          setHTML('plmsg-'+bk,msg('err',DSUI.esc(e.message||String(e))));
+        });
+      });
+    });
+
+    document.querySelectorAll('[data-save]').forEach(function(b){
+      b.addEventListener('click',function(){
+        var id=b.getAttribute('data-save');
+        var h=document.querySelector('[data-sc="'+id+'"][data-side="h"]');
+        var a=document.querySelector('[data-sc="'+id+'"][data-side="a"]');
+        var hv=(h.value||'').trim(), av=(a.value||'').trim();
+        if(hv===''||av==='') return alert('Enter both scores.');
+        b.disabled=true; b.textContent='Saving…';
+        DSAPI.setScore(id,parseInt(hv,10),parseInt(av,10)).then(function(){
+          setTimeout(reload,400);
+        },function(e){
+          b.disabled=false; b.textContent='Save'; alert(e.message||String(e));
+        });
+      });
+    });
+  }
 
   /* ---------------- photos ---------------- */
   function photosPanel(){

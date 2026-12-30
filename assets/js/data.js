@@ -168,16 +168,14 @@
   var CHAMPIONS = [];
 
   /* ---------- Season archive ----------
-     2026 Summer is live in this site. Earlier seasons still live on the
-     current WordPress site until their results are imported. */
+     A fallback only. The real season list comes from list_seasons in the
+     database, and any id below that the database also knows about is dropped,
+     so nothing appears twice. Seasons go in here only if we hold their results
+     and the database does not: 2025 Spring and 2025 Summer were listed here and
+     have been removed, because we never imported their results and the dropdown
+     was offering seasons that could only ever show an empty table. */
   var SEASON_ARCHIVE = [
-    { id:'2026-summer', label:'2026 Summer', live:true },
-    { id:'2025-summer', label:'2025 Summer', live:false,
-      standings:null,
-      schedule:null },
-    { id:'2025-spring', label:'2025 Spring', live:false,
-      standings:null,
-      schedule:null }
+    { id:'2026-summer', label:'2026 Summer', live:true }
   ];
 
   var HERO_PHOTO = CDN2 + 'softball.jpg';
@@ -330,12 +328,21 @@
         var ap=h>=12?'PM':'AM', h12=h%12||12;
         var g={ id:r.id, gameId:r.legacy_id, time:h12+':'+m+' '+ap, time24:r.game_time,
                 date:r.game_date, home:r.home_team, away:r.away_team,
-                league:r.league, venue:r.venue||SEASON.venue, status:r.status };
+                league:r.league, venue:r.venue||SEASON.venue, status:r.status,
+                stage:r.stage||'regular', bracketId:r.bracket_id||null,
+                bracket:r.bracket_name||null, round:r.round||null,
+                roundLabel:r.round_label||null, slot:r.slot||null,
+                homeSeed:r.home_seed||null, awaySeed:r.away_seed||null };
         // A rainout is 0-0 in the database but must never count as a tie,
         // so it is deliberately left out of the results used for standings.
-        if(r.home_score!=null && r.away_score!=null && r.status!=='rainout'){
+        // Tournament games are left out for the same reason: they decide the
+        // bracket, not the table. Their scores still reach the schedule and
+        // the Brackets tab, which read the game rather than RESULTS.
+        if(r.home_score!=null && r.away_score!=null && r.status!=='rainout'
+           && g.stage!=='playoff'){
           RESULTS[g.id]={ home:r.home_score, away:r.away_score };
         }
+        g.homeScore = r.home_score; g.awayScore = r.away_score;
         byDate[r.game_date].push(g);
       });
       order.sort();
@@ -372,6 +379,12 @@
 
     SCHEDULE.forEach(function (day) {
       day.games.forEach(function (g) {
+        /* Tournament games never move the table, and a rainout is not a tie.
+           loadSchedule already keeps both out of RESULTS; these are the
+           second lock, so a caller passing its own results map cannot put
+           either into the standings. */
+        if (g.stage === 'playoff') return;
+        if (g.status === 'rainout') return;
         var res = results && results[g.id];
         if (!res) return;
         var h = rec[g.home], a = rec[g.away];
@@ -400,15 +413,161 @@
     });
   }
 
+  /* ---------- Seeding order and tie-breakers ----------
+     From the rule book. Teams are ranked on win percentage; everything below
+     only ever decides a tie, in this order:
+
+       1. Head-to-head record among the tied teams. Invalid, and skipped, if
+          the tied teams have not all played each other the same number of
+          times, because then it is not comparing like with like.
+       2. Most wins against the top 4 teams other than the tied ones. With a
+          tie for 3rd and 4th, that means 1st, 2nd, 5th and 6th.
+       3. Most wins against the top 8 teams other than the tied ones.
+       4. Head-to-head runs scored.
+       5. Total run differential.
+
+     Two judgement calls the rule book leaves open, both worth knowing about:
+
+     When a tie-breaker splits a group only partly, say one team of three
+     pulls clear, the two still level start again from step 1 rather than
+     carrying on down the list. That is how tie-breaks are normally run, and
+     it matters: head-to-head between those two may well separate them even
+     though it could not separate all three.
+
+     If all five are exhausted the teams really are level, and the rule book
+     has nothing further. Rather than leave the order to chance, they are put
+     in a fixed order by runs scored and then name, and reported as unbroken
+     so the admin can set the seeds by hand. */
+
+  function gamesAmong(ids){
+    var set = {}; ids.forEach(function(id){ set[id] = true; });
+    var out = [];
+    SCHEDULE.forEach(function(day){
+      day.games.forEach(function(g){
+        if(g.stage === 'playoff' || g.status === 'rainout') return;
+        if(set[g.home] && set[g.away]) out.push(g);
+      });
+    });
+    return out;
+  }
+
+  /* Wins (a tie counts as half) by each team in `ids` against `against`. */
+  function winsAgainst(ids, against, results){
+    var want = {}; against.forEach(function(id){ want[id] = true; });
+    var score = {}; ids.forEach(function(id){ score[id] = 0; });
+    SCHEDULE.forEach(function(day){
+      day.games.forEach(function(g){
+        if(g.stage === 'playoff' || g.status === 'rainout') return;
+        var res = results && results[g.id];
+        if(!res) return;
+        [[g.home, g.away, res.home, res.away],
+         [g.away, g.home, res.away, res.home]].forEach(function(p){
+          if(score[p[0]] === undefined || !want[p[1]]) return;
+          if(p[2] > p[3]) score[p[0]] += 1;
+          else if(p[2] === p[3]) score[p[0]] += 0.5;
+        });
+      });
+    });
+    return score;
+  }
+
+  /* Step 1. Null when the tied teams have not all met the same number of
+     times, which is the rule book's own escape hatch. */
+  function h2hRecord(ids, results){
+    var counts = {}, score = {};
+    ids.forEach(function(a){ score[a] = 0; ids.forEach(function(b){ if(a<b) counts[a+'|'+b] = 0; }); });
+    var any = false;
+    gamesAmong(ids).forEach(function(g){
+      var res = results && results[g.id];
+      if(!res) return;
+      any = true;
+      var k = g.home < g.away ? g.home+'|'+g.away : g.away+'|'+g.home;
+      counts[k] = (counts[k] || 0) + 1;
+      if(res.home > res.away) score[g.home] += 1;
+      else if(res.home < res.away) score[g.away] += 1;
+      else { score[g.home] += 0.5; score[g.away] += 0.5; }
+    });
+    if(!any) return null;
+    var seen = Object.keys(counts).map(function(k){ return counts[k]; });
+    if(seen.some(function(n){ return n === 0; })) return null;        // a pair never met
+    if(seen.some(function(n){ return n !== seen[0]; })) return null;  // uneven meetings
+    return score;
+  }
+
+  function h2hRunsScored(ids, results){
+    var score = {}; ids.forEach(function(id){ score[id] = 0; });
+    gamesAmong(ids).forEach(function(g){
+      var res = results && results[g.id];
+      if(!res) return;
+      score[g.home] += res.home; score[g.away] += res.away;
+    });
+    return score;
+  }
+
+  /* The teams a tied group is measured against: the best `n` in the league
+     that are not themselves in the tie, in provisional standings order. */
+  function topOthers(group, pool, n){
+    var inGroup = {}; group.forEach(function(id){ inGroup[id] = true; });
+    return pool.filter(function(r){ return !inGroup[r.team.id]; })
+               .slice(0, n).map(function(r){ return r.team.id; });
+  }
+
+  function seedingOrder(rows, results){
+    /* Provisional order first: win percentage, then a stable fallback used
+       only to decide who counts as a "top 4 other team". */
+    var pool = rows.slice().sort(function(a,b){
+      return (b.pct - a.pct) || (b.diff - a.diff) || (b.rs - a.rs)
+          || a.team.id.localeCompare(b.team.id);
+    });
+    var byId = {}; pool.forEach(function(r){ byId[r.team.id] = r; });
+    var unresolved = [];
+
+    function split(ids, step){
+      if(ids.length < 2) return ids;
+      for(var s = step; s <= 5; s++){
+        var score = null;
+        if(s === 1)      score = h2hRecord(ids, results);
+        else if(s === 2) score = winsAgainst(ids, topOthers(ids, pool, 4), results);
+        else if(s === 3) score = winsAgainst(ids, topOthers(ids, pool, 8), results);
+        else if(s === 4) score = h2hRunsScored(ids, results);
+        else             { score = {}; ids.forEach(function(id){ score[id] = byId[id].diff; }); }
+        if(!score) continue;                       // step 1 can declare itself invalid
+
+        var buckets = {};
+        ids.forEach(function(id){ (buckets[score[id]] = buckets[score[id]] || []).push(id); });
+        var keys = Object.keys(buckets).map(Number).sort(function(a,b){ return b - a; });
+        if(keys.length < 2) continue;              // separated nobody, try the next rule
+
+        /* Something moved. Each group still level restarts at step 1, not
+           at the rule that happened to be reached here. */
+        var out = [];
+        keys.forEach(function(k){ out = out.concat(split(buckets[k], 1)); });
+        return out;
+      }
+      /* All five exhausted and these teams are still level. */
+      unresolved.push(ids.slice());
+      return ids.slice().sort(function(a,b){
+        return (byId[b].rs - byId[a].rs) || byId[a].team.name.localeCompare(byId[b].team.name);
+      });
+    }
+
+    var ordered = [], i = 0;
+    while(i < pool.length){
+      var j = i;
+      while(j + 1 < pool.length && pool[j+1].pct === pool[i].pct) j++;
+      var tied = pool.slice(i, j + 1).map(function(r){ return r.team.id; });
+      ordered = ordered.concat(tied.length > 1 ? split(tied, 1) : tied);
+      i = j + 1;
+    }
+    return { order: ordered.map(function(id){ return byId[id]; }), unresolved: unresolved };
+  }
+
   function standingsPosition(teamId, results){
     var t = byId[teamId];
-    var rows = computeStandings(results).filter(function(r){ return r.team.league === t.league; });
-    rows.sort(function(a,b){
-      if(b.pct !== a.pct) return b.pct - a.pct;
-      if(b.diff !== a.diff) return b.diff - a.diff;
-      if(b.rs !== a.rs) return b.rs - a.rs;
-      return a.team.name.localeCompare(b.team.name);
-    });
+    var all = computeStandings(results).filter(function(r){ return r.team.league === t.league; });
+    /* The same order the seeds come off, so a team page and the standings
+       table can never disagree about who is 3rd. */
+    var rows = seedingOrder(all, results).order;
     for(var i=0;i<rows.length;i++) if(rows[i].team.id===teamId) return { pos:i+1, of:rows.length, row:rows[i] };
     return null;
   }
@@ -453,6 +612,7 @@
     GAMES: GAMES,
     teamGames: teamGames,
     computeStandings: computeStandings,
+    seedingOrder: seedingOrder,
     standingsPosition: standingsPosition,
     REVIEWS: REVIEWS
   };

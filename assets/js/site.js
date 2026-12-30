@@ -230,7 +230,12 @@
   function standingsTable(rows,opts){
     opts=opts||{};
     var sk=opts.sortKey||'pct', sd=opts.sortDir||'desc';
-    var sorted=sortRows(rows,sk,sd);
+    /* In standings order the caller supplies the ranking, because deciding
+       it needs the whole season's games and the rule book's tie-breakers,
+       not the handful of numbers in a row. Any other column is a plain
+       re-sort of what is on screen. */
+    var sorted=(opts.seeded && sk==='pct' && sd==='desc') ? opts.seeded.slice()
+                                                         : sortRows(rows,sk,sd);
     var played=sorted.some(function(r){return r.gp>0;});
     var lg=rows.length?rows[0].team.league:null;
     var cut=(opts.cut!=null)?opts.cut:((DS.PLAYOFF_CUT&&DS.PLAYOFF_CUT[lg])||0);
@@ -282,6 +287,101 @@
         '<span class="key"><strong>RS/RA</strong> runs scored / allowed</span>'+
         (cut?'<span class="key">Dashed line = top '+cut+' advance to the tournament</span>':'')+
       '</div></div>';
+  }
+
+  /* ---------- Playoff brackets ----------
+     One bracket draws as a row of round columns: the first round on the left,
+     the final on the right. A game shows both teams with their seed and
+     score, the winner in bold.
+
+     Seats that have no game yet still draw, from the seed list, so a bracket
+     is readable the moment it is seeded and before any round is generated.
+     A later round whose feeding games have not been played shows empty
+     slots rather than disappearing, so the shape of the tournament is
+     visible from the start. */
+  function bracketRounds(b){
+    var size = b.bracket_size || 0;
+    var total = size === 16 ? 4 : size === 8 ? 3 : size === 4 ? 2 : size === 2 ? 1 : 0;
+    var games = b.games || [], seeds = b.seeds || [];
+    var seedOf = {}; seeds.forEach(function(s){ seedOf[s.seed] = s; });
+
+    var out = [];
+    for (var r = 1; r <= total; r++){
+      var want = size / Math.pow(2, r);
+      var have = games.filter(function(g){ return (g.round || 1) === r; })
+                      .sort(function(x,y){ return (x.slot||0) - (y.slot||0); });
+      var label = have.length && have[0].round_label ? have[0].round_label
+                : (total - r === 0 ? 'Final' : total - r === 1 ? 'Semifinal'
+                 : total - r === 2 ? 'Quarterfinal' : 'Round ' + r);
+      var slots = [];
+      for (var i = 1; i <= want; i++){
+        var g = have.filter(function(x){ return (x.slot||0) === i; })[0];
+        if (g) { slots.push({ game:g }); continue; }
+        /* No game for this slot. In round 1 the seeding alone says who
+           belongs there, so show it greyed; later rounds stay blank. */
+        if (r === 1){
+          slots.push({ pending:true,
+            home: seedOf[i] || null, away: seedOf[size + 1 - i] || null,
+            homeSeed: i, awaySeed: size + 1 - i });
+        } else {
+          slots.push({ pending:true, home:null, away:null });
+        }
+      }
+      out.push({ round:r, label:label, slots:slots });
+    }
+    return out;
+  }
+
+  function bracketSide(name, seed, score, won, muted){
+    return '<div class="bk-side'+(won?' bk-win':'')+(muted?' bk-tbd':'')+'">'+
+      '<span class="bk-seed">'+(seed!=null?seed:'')+'</span>'+
+      '<span class="bk-team">'+esc(name||'To be decided')+'</span>'+
+      '<span class="bk-score">'+(score!=null?score:'')+'</span></div>';
+  }
+
+  function bracketHTML(b){
+    var rounds = bracketRounds(b);
+    if(!rounds.length) return '';
+    var cols = rounds.map(function(rd){
+      var games = rd.slots.map(function(s){
+        if(s.game){
+          var g = s.game, hs = g.home_score, as = g.away_score;
+          var done = hs != null && as != null && g.status !== 'rainout';
+          return '<div class="bk-game'+(done?'':' bk-open')+'">'+
+            bracketSide(g.home_name, g.home_seed, done?hs:null, done && hs > as, false)+
+            bracketSide(g.away_name, g.away_seed, done?as:null, done && as > hs, false)+
+            (g.game_date ? '<div class="bk-when">'+
+               esc(fmtDate(g.game_date,{month:'short',day:'numeric'}))+'</div>' : '')+
+          '</div>';
+        }
+        return '<div class="bk-game bk-open">'+
+          bracketSide(s.home && s.home.name, s.homeSeed, null, false, !s.home)+
+          bracketSide(s.away && s.away.name, s.awaySeed, null, false, !s.away)+
+        '</div>';
+      }).join('');
+      return '<div class="bk-col"><div class="bk-round">'+esc(rd.label)+'</div>'+games+'</div>';
+    }).join('');
+
+    /* Whoever won the last game of the last round. Only shown once that
+       game actually has a result. */
+    var champ = '';
+    var last = (b.games||[]).filter(function(g){ return (g.round||1) === rounds.length; })[0];
+    if(last && last.home_score != null && last.away_score != null &&
+       last.home_score !== last.away_score){
+      var w = last.home_score > last.away_score ? last.home_name : last.away_name;
+      champ = '<span class="pill pill-solid">'+esc(w)+'</span>';
+    }
+
+    return '<div class="card card-pad bk-card">'+
+      '<div class="bk-head"><h3 class="h-sm">'+esc(b.bracket_name)+'</h3>'+
+        '<span class="spacer"></span>'+champ+'</div>'+
+      (b.bracket_note?'<p class="muted bk-note">'+esc(b.bracket_note)+'</p>':'')+
+      '<div class="bk-grid">'+cols+'</div></div>';
+  }
+
+  function bracketsHTML(list){
+    if(!list || !list.length) return '';
+    return list.map(bracketHTML).join('');
   }
 
   /* ---------- X / @PlayDurham feed with fallback ---------- */
@@ -437,6 +537,7 @@
 
   global.DSUI={esc:esc,safeUrl:safeUrl,attr:attr,srcAttr:srcAttr,fmtDate:fmtDate,pct:pct,qs:qs,ICONS:ICONS,gameCard:gameCard,
     standingsTable:standingsTable,sortRows:sortRows,mountXFeed:mountXFeed,photoBand:photoBand,
+    bracketsHTML:bracketsHTML,bracketHTML:bracketHTML,bracketRounds:bracketRounds,
     /* Exported because pages that render after init() have to wire their own
        donate buttons, which did not exist when init() ran. */
     wireDonateLinks:wireDonateLinks,init:init};

@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007218">
+<link rel="stylesheet" href="assets/css/site.css?v=t007221">
 <title>Standings | Durham Softball</title>
 <meta name="description" content="Current standings for the Durham Softball A and B Leagues.">
 </head>
@@ -28,6 +28,7 @@
         <button role="tab" aria-selected="true" data-league="both">Both leagues</button>
         <button role="tab" aria-selected="false" data-league="A">A League</button>
         <button role="tab" aria-selected="false" data-league="B">B League</button>
+        <button role="tab" aria-selected="false" data-league="brackets" data-bk-tab hidden>Brackets</button>
       </div>
       <span class="spacer"></span>
     </div>
@@ -35,8 +36,13 @@
     <div class="card card-pad" style="margin-top:34px">
       <h3 class="h-sm" style="margin-bottom:10px">How teams are ranked</h3>
       <p class="muted" style="font-size:.93rem;margin:0">
-        Ordered by winning percentage (a tie counts as half a win). Ties break on run differential,
-        then runs scored, then head-to-head. Tap any column header to re-sort.
+        Ordered by winning percentage, where a tie counts as half a win. Tap any column header to
+        re-sort; tapping back to PCT returns the table to seeding order.
+        <br><br>
+        Teams level on percentage are separated in this order: head-to-head record among the tied
+        teams; most wins against the top 4 teams outside the tie; most wins against the top 8
+        outside it; head-to-head runs scored; then total run differential. Head-to-head is skipped
+        if the tied teams have not all played each other the same number of times.
         <br><br>
         The dashed line marks the tournament cut. The top <strong>six</strong> in the A League and the
         top <strong>two</strong> in the B League advance to the end-of-season tournament, an eight-team bracket.
@@ -45,10 +51,10 @@
   </div>
 </main>
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007218"></script>
-<script src="assets/js/data.js?v=t007218"></script>
-<script src="assets/js/api.js?v=t007218"></script>
-<script src="assets/js/site.js?v=t007218"></script>
+<script src="assets/js/config.js?v=t007221"></script>
+<script src="assets/js/data.js?v=t007221"></script>
+<script src="assets/js/api.js?v=t007221"></script>
+<script src="assets/js/site.js?v=t007221"></script>
 <script>
 (function(){
   /* The season list starts as the hardcoded archive in data.js and is replaced
@@ -61,6 +67,34 @@
   });
 
   var state={league:'both',sortKey:'pct',sortDir:'desc',season:(SEASONS[0]||{}).id};
+
+  /* Brackets for the selected season, once list_playoffs has answered.
+     Null means "not asked yet", [] means "asked, this season has none",
+     and the tab only appears for the second case with something in it. */
+  var BRACKETS=null;
+  var bkTab=document.querySelector('[data-bk-tab]');
+
+  function loadBrackets(){
+    BRACKETS=null;
+    if(bkTab) bkTab.hidden=true;
+    if(!DSAPI.configured() || !DSAPI.playoffs) return Promise.resolve();
+    return DSAPI.playoffs(state.season).then(function(rows){
+      BRACKETS = rows || [];
+      /* A bracket with no seeds and no games is one the admin created but
+         has not filled in. Showing an empty tab for it would be worse than
+         not showing the tab. */
+      var worth = BRACKETS.filter(function(b){
+        return (b.seeds && b.seeds.length) || (b.games && b.games.length);
+      });
+      if(bkTab) bkTab.hidden = worth.length === 0;
+      if(!worth.length && state.league==='brackets'){
+        state.league='both';
+        document.querySelectorAll('[data-league]').forEach(function(o){
+          o.setAttribute('aria-selected', o.getAttribute('data-league')==='both'?'true':'false');
+        });
+      }
+    }).catch(function(){ BRACKETS=[]; });
+  }
 
   var noticeIcon=document.querySelector('.notice span');
   if(noticeIcon) noticeIcon.innerHTML = DSUI.ICONS.info;
@@ -81,8 +115,10 @@
     state.season=this.value;
     var sn=currentSeason();
     if(sn && sn.loadable){
-      DS.loadSchedule(state.season).then(function(){ render(); });
+      Promise.all([DS.loadSchedule(state.season), loadBrackets()])
+        .then(function(){ render(); });
     } else {
+      BRACKETS=[]; if(bkTab) bkTab.hidden=true;
       render();
     }
   });
@@ -140,12 +176,32 @@
       return;
     }
 
+    /* The bracket view replaces the tables rather than sitting under them.
+       It is a different question: the tables say who finished where, the
+       bracket says what happened afterwards. */
+    if(state.league==='brackets'){
+      var worth=(BRACKETS||[]).filter(function(b){
+        return (b.seeds && b.seeds.length) || (b.games && b.games.length);
+      });
+      document.getElementById('standings-out').innerHTML = worth.length
+        ? DSUI.bracketsHTML(worth)
+        : '<div class="card card-pad center">'+
+            '<h3 class="h-sm">No brackets yet</h3>'+
+            '<p class="muted" style="margin:12px auto 0;max-width:460px;font-size:.95rem">'+
+              'The '+DSUI.esc(sn.label)+' tournament has not been drawn yet. '+
+              'It appears here once the brackets are seeded.</p></div>';
+      return;
+    }
+
     var all = DS.computeStandings(results);
     var leagues = state.league==='both' ? ['A','B'] : [state.league];
 
     document.getElementById('standings-out').innerHTML = leagues.map(function(lg){
       var rows=all.filter(function(r){return r.team.league===lg;});
-      return '<div data-host="'+lg+'">'+DSUI.standingsTable(rows,{
+      /* Seeding order, tie-breakers and all. This is the order the playoff
+         seeds come off, so the table and the bracket cannot disagree. */
+      var seeded=DS.seedingOrder(rows,results).order;
+      return '<div data-host="'+lg+'">'+DSUI.standingsTable(rows,{ seeded:seeded,
         /* The selected season's label, not the config default. They are the
            same only until someone rolls a new season over. */
         title: sn.label+' - '+lg+' League', sortKey:state.sortKey, sortDir:state.sortDir
@@ -190,9 +246,10 @@
   }
 
   function start(){
-    DS.loadSchedule(state.season).then(function(ok){
-      if(ok && document.getElementById('standings-out')) render();
-    });
+    Promise.all([DS.loadSchedule(state.season), loadBrackets()])
+      .then(function(r){
+        if(r[0] && document.getElementById('standings-out')) render();
+      });
   }
 
   if(DSAPI.configured()){

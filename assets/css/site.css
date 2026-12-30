@@ -712,3 +712,38 @@ a.gc-team-name:hover{color:var(--clay)}
   background:transparent;color:var(--line-2);font-size:1rem;line-height:1;border-radius:3px}
 .sg-wkx:hover{background:var(--loss-soft);color:var(--loss)}
 .sg-wkx:disabled{opacity:.4}
+
+/* ---------- Playoff brackets ----------
+   Round columns left to right, first round to final. The columns scroll
+   sideways on a narrow screen rather than squashing: a bracket squeezed to
+   phone width stops reading as a bracket at all. */
+.bk-card{margin-bottom:24px}
+.bk-head{display:flex;align-items:center;gap:12px;margin-bottom:4px}
+.bk-note{font-size:.88rem;margin:0 0 14px}
+.bk-grid{display:flex;gap:18px;overflow-x:auto;padding-bottom:6px;align-items:stretch}
+.bk-col{display:flex;flex-direction:column;justify-content:space-around;
+  gap:14px;min-width:208px;flex:1 0 208px}
+.bk-round{font-family:var(--display);font-size:.76rem;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--muted);text-align:center;margin-bottom:2px}
+.bk-game{border:1px solid var(--line-2);border-radius:var(--r-sm);overflow:hidden;background:#fff}
+.bk-game.bk-open{border-style:dashed;background:transparent}
+.bk-side{display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:.9rem}
+.bk-side+.bk-side{border-top:1px solid var(--line-2)}
+.bk-seed{flex:0 0 18px;font-size:.72rem;color:var(--muted);text-align:center}
+.bk-team{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bk-score{flex:0 0 auto;font-variant-numeric:tabular-nums;color:var(--muted)}
+.bk-win .bk-team{font-weight:700}
+.bk-win .bk-score{color:var(--text);font-weight:700}
+.bk-tbd .bk-team{color:var(--muted);font-style:italic}
+.bk-when{padding:5px 10px;border-top:1px solid var(--line-2);
+  font-size:.72rem;color:var(--muted);text-align:right}
+.bk-open .bk-when{border-top-style:dashed}
+@media (max-width:700px){.bk-col{min-width:180px;flex-basis:180px}}
+
+/* Admin playoffs tab */
+.pl-round{border-top:1px solid var(--line-2);padding-top:12px;margin-top:12px}
+.pl-round-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.pl-games{display:grid;gap:6px}
+.pl-game{display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  padding:7px 10px;border:1px solid var(--line-2);border-radius:var(--r-sm);font-size:.9rem}
+.pl-game input[type=text]{width:52px;text-align:center;padding:4px 6px}

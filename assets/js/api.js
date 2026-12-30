@@ -112,7 +112,7 @@
        bottom with an empty box. A name here changes whenever a signature
        does, so that failure becomes a sentence instead of a mystery. */
     FEATURES: ['champion-sort','group-assign','schedule-publish','sub-team',
-               'season-records','season-info','games-as-admin'],
+               'season-records','season-info','games-as-admin','playoffs'],
 
     configured: configured,
 
@@ -310,6 +310,57 @@
         return rpc('list_games', args);
       });
     },
+    /* ---------------- Playoffs ----------------
+       One call returns every bracket in the season with its seeds and its
+       games already nested, so the Brackets tab and the admin Playoffs tab
+       both draw from a single round trip. */
+    playoffs: function (season, asAdmin) {
+      return withSeason(season, function (sn) {
+        var args = { p_season: sn };
+        if (asAdmin) {
+          try { args.p_token = adminToken(); } catch (e) { /* not signed in */ }
+        }
+        return rpc('list_playoffs', args);
+      });
+    },
+    /* orderA and orderB are each league's team ids already in seeding order,
+       the rule book's tie-breakers applied. Worked out by DS.seedingOrder
+       rather than in SQL, so there is one implementation of those rules and
+       the standings table and the bracket cannot disagree. */
+    buildPlayoffs: function (season, weeks, orderA, orderB) {
+      return withSeason(season, function (sn) {
+        return rpc('admin_build_playoffs', { p_token: adminToken(),
+          p_season: sn, p_weeks: weeks || 2,
+          p_order_a: orderA || null, p_order_b: orderB || null });
+      });
+    },
+    saveBracket: function (season, b) {
+      return withSeason(season, function (sn) {
+        return rpc('admin_save_bracket', { p_token: adminToken(),
+          p_season: sn, p_id: b.id || null, p_name: b.name,
+          p_size: b.size, p_order: b.sort_order || 0, p_note: b.note || null });
+      });
+    },
+    deleteBracket: function (id) {
+      return rpc('admin_delete_bracket', { p_token: adminToken(), p_id: id });
+    },
+    /* Passing a null team clears that seat rather than filling it. */
+    setPlayoffSeed: function (bracketId, seed, teamId) {
+      return rpc('admin_set_playoff_seed', { p_token: adminToken(),
+        p_bracket: bracketId, p_seed: seed, p_team: teamId || null });
+    },
+    generatePlayoffRound: function (bracketId, round, date, firstTime, minutes) {
+      return rpc('admin_generate_playoff_round', { p_token: adminToken(),
+        p_bracket: bracketId, p_round: round, p_date: date,
+        p_first_time: firstTime || '09:00', p_minutes: minutes || 55 });
+    },
+    addPlayoffGame: function (g) {
+      return rpc('admin_add_playoff_game', { p_token: adminToken(),
+        p_bracket: g.bracket_id, p_round: g.round || 1, p_label: g.round_label || null,
+        p_slot: g.slot || null, p_date: g.game_date, p_time: g.game_time,
+        p_home: g.home_team, p_away: g.away_team });
+    },
+
     setSchedulePublished: function (season, published) {
       return withSeason(season, function (sn) {
         return rpc('admin_set_schedule_published', { p_token: adminToken(),
