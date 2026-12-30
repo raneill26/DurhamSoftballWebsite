@@ -451,10 +451,23 @@
     return out;
   }
 
-  /* Wins (a tie counts as half) by each team in `ids` against `against`. */
-  function winsAgainst(ids, against, results){
+  /* Wins (a tie counts as half) by each team in `ids` against `against`.
+
+     With `fair` set, returns null when the tied teams did not all face that
+     group the same number of times. That is rule 1a's principle carried over
+     to step 2: against a hand-picked four, one extra meeting is a quarter of
+     the comparison, so counting raw wins is as meaningless as a lopsided
+     head-to-head. A washed-out week leaves exactly that gap.
+
+     Step 3 does not use it. Its group is everything left in the league, so
+     it is not a controlled comparison in the first place but a reading of
+     how good a team's wins were overall, and the number of meetings always
+     varies a little. Requiring them to be equal there would skip the step
+     almost every season and push real ties down to run differential. */
+  function winsAgainst(ids, against, results, fair){
     var want = {}; against.forEach(function(id){ want[id] = true; });
-    var score = {}; ids.forEach(function(id){ score[id] = 0; });
+    var score = {}, played = {};
+    ids.forEach(function(id){ score[id] = 0; played[id] = 0; });
     SCHEDULE.forEach(function(day){
       day.games.forEach(function(g){
         if(g.stage === 'playoff' || g.status === 'rainout') return;
@@ -463,11 +476,16 @@
         [[g.home, g.away, res.home, res.away],
          [g.away, g.home, res.away, res.home]].forEach(function(p){
           if(score[p[0]] === undefined || !want[p[1]]) return;
+          played[p[0]] += 1;
           if(p[2] > p[3]) score[p[0]] += 1;
           else if(p[2] === p[3]) score[p[0]] += 0.5;
         });
       });
     });
+    if(fair){
+      var counts = ids.map(function(id){ return played[id]; });
+      if(counts.some(function(n){ return n !== counts[0]; })) return null;
+    }
     return score;
   }
 
@@ -512,13 +530,7 @@
                .slice(0, n).map(function(r){ return r.team.id; });
   }
 
-  function seedingOrder(rows, results){
-    /* Provisional order first: win percentage, then a stable fallback used
-       only to decide who counts as a "top 4 other team". */
-    var pool = rows.slice().sort(function(a,b){
-      return (b.pct - a.pct) || (b.diff - a.diff) || (b.rs - a.rs)
-          || a.team.id.localeCompare(b.team.id);
-    });
+  function resolveOrder(rows, results, pool){
     var byId = {}; pool.forEach(function(r){ byId[r.team.id] = r; });
     var unresolved = [];
 
@@ -527,8 +539,8 @@
       for(var s = step; s <= 5; s++){
         var score = null;
         if(s === 1)      score = h2hRecord(ids, results);
-        else if(s === 2) score = winsAgainst(ids, topOthers(ids, pool, 4), results);
-        else if(s === 3) score = winsAgainst(ids, topOthers(ids, pool, 8), results);
+        else if(s === 2) score = winsAgainst(ids, topOthers(ids, pool, 4), results, true);
+        else if(s === 3) score = winsAgainst(ids, topOthers(ids, pool, 8), results, false);
         else if(s === 4) score = h2hRunsScored(ids, results);
         else             { score = {}; ids.forEach(function(id){ score[id] = byId[id].diff; }); }
         if(!score) continue;                       // step 1 can declare itself invalid
@@ -560,6 +572,35 @@
       i = j + 1;
     }
     return { order: ordered.map(function(id){ return byId[id]; }), unresolved: unresolved };
+  }
+
+  function seedingOrder(rows, results){
+    /* "Top 4 other teams" means top 4 in the standings, and the standings
+       are themselves tie-broken, so the comparison depends on the answer it
+       is helping to produce. Settle it by running the whole resolution over
+       its own output until the order stops moving.
+
+       It matters. Ranking the others on run differential instead would put
+       Girls on the Run above the Fallen Firefighters, when the Firefighters
+       beat them head to head and finish above them. That single swap changes
+       which four teams a tie is measured against, and with it the seeds.
+
+       Ties cannot cycle between two orders in practice, but the loop is
+       capped anyway: a pathological season should give a slightly odd order,
+       never a hung page. */
+    var pool = rows.slice().sort(function(a,b){
+      return (b.pct - a.pct) || (b.diff - a.diff) || (b.rs - a.rs)
+          || a.team.id.localeCompare(b.team.id);
+    });
+    var out = null, seen = '';
+    for(var pass = 0; pass < 5; pass++){
+      out = resolveOrder(rows, results, pool);
+      var sig = out.order.map(function(r){ return r.team.id; }).join(',');
+      if(sig === seen) break;
+      seen = sig;
+      pool = out.order;
+    }
+    return out;
   }
 
   function standingsPosition(teamId, results){
