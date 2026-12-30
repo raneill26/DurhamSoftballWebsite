@@ -714,36 +714,111 @@ a.gc-team-name:hover{color:var(--clay)}
 .sg-wkx:disabled{opacity:.4}
 
 /* ---------- Playoff brackets ----------
-   Round columns left to right, first round to final. The columns scroll
-   sideways on a narrow screen rather than squashing: a bracket squeezed to
-   phone width stops reading as a bracket at all. */
+   Rounds read left to right. The games in each round are laid on an equal
+   grid of slots and centred inside them, so a semifinal sits exactly
+   between the two quarterfinals that feed it and the final sits between the
+   two semifinals. That holds whatever height the cards happen to be, which
+   a simple space-around does not: a game carrying a date line is taller
+   than one without, and the bracket drifts out of line.
+
+   The round label is deliberately outside the slot grid. Inside it, it
+   counted as one more thing to space out and pushed every column's games
+   down by a different amount. */
 .bk-card{margin-bottom:24px}
 .bk-head{display:flex;align-items:center;gap:12px;margin-bottom:4px}
 .bk-note{font-size:.88rem;margin:0 0 14px}
-.bk-grid{display:flex;gap:18px;overflow-x:auto;padding-bottom:6px;align-items:stretch}
-.bk-col{display:flex;flex-direction:column;justify-content:space-around;
-  gap:14px;min-width:208px;flex:1 0 208px}
-.bk-round{font-family:var(--display);font-size:.76rem;letter-spacing:.08em;
-  text-transform:uppercase;color:var(--muted);text-align:center;margin-bottom:2px}
-.bk-game{border:1px solid var(--line-2);border-radius:var(--r-sm);overflow:hidden;background:#fff}
+.bk-grid{display:flex;gap:20px;overflow-x:auto;padding-bottom:6px;align-items:stretch}
+.bk-col{display:flex;flex-direction:column;min-width:214px;flex:1 0 214px}
+.bk-round{flex:0 0 auto;padding-bottom:12px;text-align:center;
+  font-family:var(--display);font-size:.76rem;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--text-mute)}
+.bk-slots{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
+.bk-slot{flex:1 1 0;display:flex;align-items:center;padding:6px 0}
+.bk-slot>.bk-game{width:100%}
+
+.bk-game{border:1px solid var(--line-2);border-radius:var(--r-sm);
+  overflow:hidden;background:#fff}
 .bk-game.bk-open{border-style:dashed;background:transparent}
 .bk-side{display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:.9rem}
 .bk-side+.bk-side{border-top:1px solid var(--line-2)}
-.bk-seed{flex:0 0 18px;font-size:.72rem;color:var(--muted);text-align:center}
-.bk-team{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bk-score{flex:0 0 auto;font-variant-numeric:tabular-nums;color:var(--muted)}
-.bk-win .bk-team{font-weight:700}
+.bk-seed{flex:0 0 18px;font-size:.72rem;color:var(--text-mute);text-align:center}
+.bk-team{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:var(--text-soft)}
+.bk-score{flex:0 0 auto;font-variant-numeric:tabular-nums;color:var(--text-mute)}
+.bk-win .bk-team{font-weight:700;color:var(--text)}
 .bk-win .bk-score{color:var(--text);font-weight:700}
-.bk-tbd .bk-team{color:var(--muted);font-style:italic}
+.bk-tbd .bk-team{color:var(--text-mute);font-style:italic}
 .bk-when{padding:5px 10px;border-top:1px solid var(--line-2);
-  font-size:.72rem;color:var(--muted);text-align:right}
+  font-size:.72rem;color:var(--text-mute);text-align:right}
 .bk-open .bk-when{border-top-style:dashed}
-@media (max-width:700px){.bk-col{min-width:180px;flex-basis:180px}}
+@media (max-width:700px){.bk-col{min-width:184px;flex-basis:184px}}
 
-/* Admin playoffs tab */
-.pl-round{border-top:1px solid var(--line-2);padding-top:12px;margin-top:12px}
-.pl-round-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
-.pl-games{display:grid;gap:6px}
-.pl-game{display:flex;align-items:center;gap:8px;flex-wrap:wrap;
-  padding:7px 10px;border:1px solid var(--line-2);border-radius:var(--r-sm);font-size:.9rem}
-.pl-game input[type=text]{width:52px;text-align:center;padding:4px 6px}
+/* ---------- Admin: playoffs tab ----------
+   Each bracket is a card with its own dark header, each round a bordered
+   block inside it, each game a row. Before this everything was one flat
+   run of text and it was genuinely hard to see where one bracket ended. */
+.pl-grow{flex:1}
+.pl-bracket{border:1px solid var(--line);border-radius:var(--r);
+  background:#fff;margin-bottom:26px;overflow:hidden}
+.pl-bracket-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:13px 18px;background:var(--navy);border-bottom:3px solid var(--clay)}
+.pl-bracket-head h2{margin:0;font-family:var(--display);font-size:1.12rem;
+  letter-spacing:.05em;text-transform:uppercase;color:#fff}
+.pl-bracket-head .pill{border:1px solid rgba(255,255,255,.28);
+  color:var(--on-dark-soft);background:transparent}
+.pl-del{border:1px solid rgba(255,255,255,.28);color:#F0B5A3;background:transparent}
+.pl-del:hover{background:rgba(255,255,255,.09);color:#fff}
+.pl-bracket-note{margin:0;padding:9px 18px;background:var(--gold-soft);
+  border-bottom:1px solid var(--line);font-size:.85rem;color:#6B5518}
+.pl-bracket-body{padding:14px 18px 18px}
+
+.pl-seeding{border:1px solid var(--line);border-radius:var(--r-sm);
+  background:var(--paper);margin-bottom:16px}
+.pl-seeding>summary{cursor:pointer;padding:9px 13px;font-family:var(--display);
+  font-size:.85rem;letter-spacing:.05em;text-transform:uppercase;color:var(--text-soft)}
+.pl-seats{padding:2px 13px 12px}
+
+.pl-round{margin-top:16px;border:1px solid var(--line);
+  border-radius:var(--r-sm);overflow:hidden}
+.pl-round.is-empty{border-style:dashed;background:var(--paper)}
+.pl-round-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap;
+  padding:9px 13px;background:var(--paper);border-bottom:1px solid var(--line)}
+.pl-round.is-empty .pl-round-head{border-bottom:0;background:transparent}
+.pl-round-name{font-family:var(--display);font-size:1rem;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--text)}
+.pl-round-count{font-size:.82rem;color:var(--text-mute)}
+.pl-redraw{color:var(--clay)}
+.pl-empty{margin:0;padding:12px 13px;font-size:.86rem;color:var(--text-mute)}
+
+/* 1px gaps on a grey ground give hairline rules between games without
+   doubling borders where rows meet. */
+.pl-games{display:grid;gap:1px;background:var(--line)}
+.pl-game{display:grid;align-items:center;gap:10px;padding:9px 13px;background:#fff;
+  grid-template-columns:22px minmax(90px,1fr) auto minmax(90px,1fr) auto auto;
+  border-left:3px solid var(--line-2);font-size:.9rem}
+.pl-game.is-done{border-left-color:var(--win)}
+.pl-slot{font-size:.75rem;color:var(--text-mute);text-align:center}
+.pl-side{display:flex;align-items:center;gap:7px;min-width:0;color:var(--text-soft)}
+.pl-home{justify-content:flex-end;text-align:right}
+.pl-away{justify-content:flex-start;text-align:left}
+.pl-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-side.is-win{color:var(--text);font-weight:700}
+.pl-seed{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+  min-width:18px;height:18px;border-radius:999px;background:var(--paper);
+  border:1px solid var(--line-2);font-size:.7rem;font-weight:600;color:var(--text-mute)}
+.pl-side.is-win .pl-seed{background:var(--win-soft);border-color:var(--win);color:var(--win)}
+.pl-score{display:flex;align-items:center;gap:5px}
+.pl-score input{width:46px;text-align:center;padding:5px 4px}
+.pl-score .v{font-size:.78rem;color:var(--text-mute)}
+.pl-when{display:flex;align-items:center;gap:6px;padding-left:11px;
+  border-left:1px solid var(--line)}
+.pl-when input[type=date]{width:134px;padding:5px 6px}
+.pl-when input[type=text]{width:60px;text-align:center;padding:5px 4px}
+.pl-when-round{padding-left:0;border-left:0}
+.pl-msg{margin-top:12px}
+.pl-msg:empty{display:none}
+@media (max-width:1100px){
+  .pl-game{display:flex;flex-wrap:wrap}
+  .pl-home{justify-content:flex-start;text-align:left}
+  .pl-when{padding-left:0;border-left:0}
+}

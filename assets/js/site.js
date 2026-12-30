@@ -343,23 +343,31 @@
     var rounds = bracketRounds(b);
     if(!rounds.length) return '';
     var cols = rounds.map(function(rd){
+      /* Every game sits in a slot of equal height and is centred in it, so a
+         later round lines up with the middle of the two games feeding it
+         however tall the cards are. Spacing the cards themselves would drift
+         as soon as one carried a date line and another did not. */
       var games = rd.slots.map(function(s){
+        var inner;
         if(s.game){
           var g = s.game, hs = g.home_score, as = g.away_score;
           var done = hs != null && as != null && g.status !== 'rainout';
-          return '<div class="bk-game'+(done?'':' bk-open')+'">'+
+          inner = '<div class="bk-game'+(done?'':' bk-open')+'">'+
             bracketSide(g.home_name, g.home_seed, done?hs:null, done && hs > as, false)+
             bracketSide(g.away_name, g.away_seed, done?as:null, done && as > hs, false)+
             (g.game_date ? '<div class="bk-when">'+
                esc(fmtDate(g.game_date,{month:'short',day:'numeric'}))+'</div>' : '')+
           '</div>';
+        } else {
+          inner = '<div class="bk-game bk-open">'+
+            bracketSide(s.home && s.home.name, s.homeSeed, null, false, !s.home)+
+            bracketSide(s.away && s.away.name, s.awaySeed, null, false, !s.away)+
+          '</div>';
         }
-        return '<div class="bk-game bk-open">'+
-          bracketSide(s.home && s.home.name, s.homeSeed, null, false, !s.home)+
-          bracketSide(s.away && s.away.name, s.awaySeed, null, false, !s.away)+
-        '</div>';
+        return '<div class="bk-slot">'+inner+'</div>';
       }).join('');
-      return '<div class="bk-col"><div class="bk-round">'+esc(rd.label)+'</div>'+games+'</div>';
+      return '<div class="bk-col"><div class="bk-round">'+esc(rd.label)+'</div>'+
+             '<div class="bk-slots">'+games+'</div></div>';
     }).join('');
 
     /* Whoever won the last game of the last round. Only shown once that

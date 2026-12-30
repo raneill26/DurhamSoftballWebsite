@@ -318,42 +318,20 @@ begin
 end; $$;
 
 -- ---------------------------------------------------------------- rounds
--- The order seeds are laid down the first round, so that the bracket halves
--- come out right. Built by doubling: start with [1], and at each size every
--- seed s gains its opposite, size + 1 - s, beside it.
---
---   2   1 2
---   4   1 4  2 3
---   8   1 8  4 5  2 7  3 6
---  16   1 16  8 9  4 13  5 12  2 15  7 10  3 14  6 11
---
--- Reading it two at a time gives the first round, and adjacent games then
--- feed the next round. Pairing 1v8 with 2v7 instead, which is what this
--- replaces, would have sent the top two seeds into the same semifinal: in
--- 2026 that would have been Bull City against Housing in the last four
--- rather than the final.
-drop function if exists bracket_seed_order(integer);
-create or replace function bracket_seed_order(p_size integer)
-returns integer[] language plpgsql immutable set search_path = public, extensions as $$
-declare v_ord integer[] := array[1]; v_new integer[]; v_m integer := 1; v_s integer;
-begin
-  while v_m < p_size loop
-    v_m := v_m * 2;
-    v_new := '{}';
-    foreach v_s in array v_ord loop
-      v_new := v_new || v_s || (v_m + 1 - v_s);
-    end loop;
-    v_ord := v_new;
-  end loop;
-  return v_ord;
-end; $$;
-revoke all on function bracket_seed_order(integer) from public, anon, authenticated;
-
 -- Generate one round of a bracket.
 --
--- Round 1 pairs the seeds the usual way: 1 v 8, 2 v 7, 3 v 6, 4 v 5, so the
--- top seed meets the bottom one. Later rounds pair the winners of the
--- previous round in slot order, which is what makes a bracket a bracket.
+-- Round 1 pairs the seeds the usual way: 1 v 8, 2 v 7, 3 v 6, 4 v 5.
+--
+-- Every round after that RESEEDS. The winners are collected, ranked by the
+-- seed they started the tournament with, and paired best against worst all
+-- over again. It is not a fixed bracket, where the winner of 1 v 8 would go
+-- on to meet the winner of 4 v 5 whoever those turned out to be.
+--
+-- The 2026 consolation bracket settles which it is. Seeds 2, 5, 6 and 8 came
+-- through the quarterfinals, and the semifinals played were 2 v 8 and 5 v 6:
+-- best against worst of who was left. A fixed bracket would have drawn 8 v 5
+-- and 2 v 6, which is not what happened.
+--
 -- Re-running a round replaces it, and refuses if that round has been played.
 drop function if exists admin_generate_playoff_round(uuid, uuid, integer, date, time, integer);
 create or replace function admin_generate_playoff_round(
@@ -364,16 +342,15 @@ declare
   v_size   integer; v_season text; v_venue text;
   v_rounds integer; v_pairs integer; v_label text;
   v_i integer; v_home text; v_away text; v_hs integer; v_as integer;
-  v_made integer := 0; v_played integer;
-  v_ord integer[];
-  r record;
+  v_made integer := 0; v_played integer; v_prev integer; v_n integer;
+  v_wt text[] := '{}';      -- winners, best seed first
+  v_ws integer[] := '{}';   -- their seeds, in the same order
+  v_rec record;
 begin
   if not is_admin(p_token) then raise exception 'not signed in' using errcode='28000'; end if;
   select size, season_id into v_size, v_season from playoff_brackets where id = p_bracket;
   if v_size is null then raise exception 'no such bracket'; end if;
 
-  -- Rounds in the bracket. Written out rather than derived with a logarithm,
-  -- which on 8 can land a hair under 3 in floating point.
   v_rounds := case v_size when 2 then 1 when 4 then 2
                           when 8 then 3 when 16 then 4 end;
   if p_round < 1 or p_round > v_rounds then
@@ -396,38 +373,55 @@ begin
   select coalesce(max(venue),'Pineywood Park') into v_venue
     from games where season_id = v_season;
 
+  if p_round > 1 then
+    -- Reseeding needs the whole field, so the round before has to be
+    -- complete. Half a set of results would draw the wrong pairings and
+    -- look perfectly reasonable doing it.
+    select count(*) into v_prev
+      from games where bracket_id = p_bracket and round = p_round - 1 and stage = 'playoff';
+    if v_prev <> v_pairs * 2 then
+      raise exception 'round % has % game(s), expected % before round % can be drawn',
+        p_round - 1, v_prev, v_pairs * 2, p_round;
+    end if;
+    if exists (select 1 from games g
+                where g.bracket_id = p_bracket and g.round = p_round - 1
+                  and (g.home_score is null or g.away_score is null)) then
+      raise exception 'round % is not finished yet', p_round - 1;
+    end if;
+    if exists (select 1 from games g
+                where g.bracket_id = p_bracket and g.round = p_round - 1
+                  and g.home_score = g.away_score) then
+      raise exception 'round % has a tied game, and a playoff game needs a winner', p_round - 1;
+    end if;
+
+    for v_rec in
+      with wins as (
+        select case when g.home_score > g.away_score then g.home_team else g.away_team end as team,
+               case when g.home_score > g.away_score then g.home_seed else g.away_seed end as seed
+        from games g
+        where g.bracket_id = p_bracket and g.round = p_round - 1 and g.stage = 'playoff'
+      )
+      select wins.team as team, wins.seed as seed
+      from wins
+      order by coalesce(wins.seed, 99), wins.team
+    loop
+      v_wt := v_wt || v_rec.team;
+      v_ws := v_ws || coalesce(v_rec.seed, 99);
+    end loop;
+  end if;
+
   for v_i in 1 .. v_pairs loop
     if p_round = 1 then
-      -- Seeds in bracket order, read two at a time.
-      v_ord := bracket_seed_order(v_size);
-      v_hs := v_ord[v_i * 2 - 1]; v_as := v_ord[v_i * 2];
+      v_hs := v_i; v_as := v_size + 1 - v_i;
       select team_id into v_home from playoff_seeds where bracket_id = p_bracket and seed = v_hs;
       select team_id into v_away from playoff_seeds where bracket_id = p_bracket and seed = v_as;
     else
-      -- winners of the two feeding slots, in order
-      v_home := null; v_away := null; v_hs := null; v_as := null;
-      for r in
-        select g.home_team, g.away_team, g.home_score, g.away_score,
-               g.home_seed, g.away_seed, g.slot
-        from games g
-        where g.bracket_id = p_bracket and g.round = p_round - 1
-          and g.slot in (v_i * 2 - 1, v_i * 2)
-        order by g.slot
-      loop
-        if r.home_score is null or r.away_score is null then
-          raise exception 'round % slot % has no result yet', p_round - 1, r.slot;
-        end if;
-        if r.home_score = r.away_score then
-          raise exception 'round % slot % is tied, a playoff game needs a winner', p_round - 1, r.slot;
-        end if;
-        if v_home is null then
-          if r.home_score > r.away_score then v_home := r.home_team; v_hs := r.home_seed;
-          else v_home := r.away_team; v_hs := r.away_seed; end if;
-        else
-          if r.home_score > r.away_score then v_away := r.home_team; v_as := r.home_seed;
-          else v_away := r.away_team; v_as := r.away_seed; end if;
-        end if;
-      end loop;
+      -- best of who is left against worst of who is left
+      v_n    := coalesce(array_length(v_wt, 1), 0);
+      v_home := v_wt[v_i];
+      v_away := v_wt[v_n + 1 - v_i];
+      v_hs   := nullif(v_ws[v_i], 99);
+      v_as   := nullif(v_ws[v_n + 1 - v_i], 99);
     end if;
 
     continue when v_home is null or v_away is null;   -- seat not filled yet
@@ -442,12 +436,14 @@ begin
   end loop;
 
   -- Times go on afterwards, because the order of play is not the order of
-  -- the bracket. The best matchup closes the round, so a day builds towards
-  -- the top seeds rather than opening with them: with eight teams that puts
-  -- 4 v 5 first and 1 v 8 last. Slot still decides who plays whom, so the
-  -- bracket drawing is unaffected.
+  -- the draw. The best matchup closes the round, so a day builds towards the
+  -- top seeds rather than opening with them.
+  --
+  -- The alias below must not be `r`, and the column not `id`: this function
+  -- declares its own record, and plpgsql resolves a name to its variable
+  -- before any SQL alias.
   with ranked as (
-    select g.id,
+    select g.id as gid,
            row_number() over (
              order by least(coalesce(g.home_seed, 99), coalesce(g.away_seed, 99)) desc,
                       g.slot
@@ -456,12 +452,13 @@ begin
     where g.bracket_id = p_bracket and g.round = p_round and g.stage = 'playoff'
   )
   update games g
-     set game_time = p_first_time + (r.k * p_minutes || ' minutes')::interval
-    from ranked r
-   where r.id = g.id;
+     set game_time = p_first_time + (rk.k * p_minutes || ' minutes')::interval
+    from ranked rk
+   where rk.gid = g.id;
 
   return jsonb_build_object('round', p_round, 'label', v_label,
-                            'created', v_made, 'expected', v_pairs);
+                            'created', v_made, 'expected', v_pairs,
+                            'reseeded', p_round > 1);
 end; $$;
 
 -- One game by hand, for anything the generator cannot know: a replayed

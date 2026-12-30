@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=t007225">
+<link rel="stylesheet" href="assets/css/site.css?v=t007226">
 </head>
 <body>
 <div data-header=""></div>
@@ -26,10 +26,10 @@
 </main>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=t007225"></script>
-<script src="assets/js/data.js?v=t007225"></script>
-<script src="assets/js/api.js?v=t007225"></script>
-<script src="assets/js/site.js?v=t007225"></script>
+<script src="assets/js/config.js?v=t007226"></script>
+<script src="assets/js/data.js?v=t007226"></script>
+<script src="assets/js/api.js?v=t007226"></script>
+<script src="assets/js/site.js?v=t007226"></script>
 <script>
 (function(){
   var root=document.getElementById('admin-root');
@@ -282,14 +282,20 @@
         var curTime=(mine[0]&&mine[0].game_time)?String(mine[0].game_time).slice(0,5):'09:10';
         var key=DSUI.attr(b.bracket_id)+'-'+r;
         roundBlocks+=
-          '<div class="pl-round"><div class="pl-round-head">'+
-            '<strong>'+DSUI.esc(roundName(size,r))+'</strong>'+
-            '<span class="muted" style="font-size:.85rem">'+
-              (mine.length? mine.length+' game'+(mine.length===1?'':'s')+', '+played+' played'
-                          : 'not generated')+'</span>'+
-            '<span style="flex:1"></span>'+
-            '<input type="date" value="'+DSUI.attr(curDate)+'" data-gdate="'+key+'" style="max-width:150px">'+
-            '<input type="text" value="'+DSUI.attr(curTime)+'" data-gtime="'+key+'" style="max-width:80px">'+
+          '<div class="pl-round'+(mine.length?'':' is-empty')+'">'+
+          '<div class="pl-round-head">'+
+            '<span class="pl-round-name">'+DSUI.esc(roundName(size,r))+'</span>'+
+            '<span class="pl-round-count">'+
+              (mine.length
+                ? mine.length+' game'+(mine.length===1?'':'s')+
+                  (played===mine.length?', all played'
+                   : played?', '+played+' played':', none played')
+                : 'not drawn')+'</span>'+
+            '<span class="pl-grow"></span>'+
+            '<span class="pl-when pl-when-round">'+
+              '<input type="date" value="'+DSUI.attr(curDate)+'" data-gdate="'+key+'" aria-label="Round date">'+
+              '<input type="text" value="'+DSUI.attr(curTime)+'" data-gtime="'+key+'" aria-label="First pitch">'+
+            '</span>'+
             /* Saving the date and redrawing the round are different jobs.
                Redrawing refuses once a game has been played; dating one
                must not, or a tournament entered after the fact can never
@@ -300,54 +306,58 @@
                 'spaced 55 minutes apart. Set an individual game below instead to keep its own time."'+
                 '>Set whole round</button>'
               : '')+
-            '<button class="btn btn-outline btn-sm" data-gen="'+DSUI.attr(b.bracket_id)+'" data-round="'+r+'">'+
+            '<button class="btn btn-sm '+(mine.length?'btn-outline pl-redraw':'btn-primary')+'" '+
+              'data-gen="'+DSUI.attr(b.bracket_id)+'" data-round="'+r+'">'+
               (mine.length?'Redraw':'Generate')+'</button>'+
           '</div>'+
           (mine.length? '<div class="pl-games">'+mine.map(function(g){
               var done=g.home_score!=null&&g.away_score!=null;
               var hw=done&&g.home_score>g.away_score, aw=done&&g.away_score>g.home_score;
-              return '<div class="pl-game">'+
-                '<span class="muted" style="min-width:26px">'+(g.slot||'')+'</span>'+
-                '<span'+(hw?' style="font-weight:700"':'')+'>'+
-                  (g.home_seed?'<span class="muted">'+g.home_seed+'</span> ':'')+DSUI.esc(g.home_name)+'</span>'+
-                '<input type="text" inputmode="numeric" data-sc="'+DSUI.attr(g.id)+'" data-side="h" value="'+
-                  (g.home_score!=null?g.home_score:'')+'">'+
-                '<span class="muted">v</span>'+
-                '<input type="text" inputmode="numeric" data-sc="'+DSUI.attr(g.id)+'" data-side="a" value="'+
-                  (g.away_score!=null?g.away_score:'')+'">'+
-                '<span'+(aw?' style="font-weight:700"':'')+'>'+
-                  (g.away_seed?'<span class="muted">'+g.away_seed+'</span> ':'')+DSUI.esc(g.away_name)+'</span>'+
-                '<span style="flex:1"></span>'+
+              var seed=function(n){ return n?'<b class="pl-seed">'+n+'</b>':''; };
+              return '<div class="pl-game'+(done?' is-done':' is-open')+'">'+
+                '<span class="pl-slot">'+(g.slot||'')+'</span>'+
+                '<span class="pl-side pl-home'+(hw?' is-win':'')+'">'+
+                  '<span class="pl-nm">'+DSUI.esc(g.home_name)+'</span>'+seed(g.home_seed)+'</span>'+
+                '<span class="pl-score">'+
+                  '<input type="text" inputmode="numeric" data-sc="'+DSUI.attr(g.id)+'" data-side="h" '+
+                    'aria-label="Home score" value="'+(g.home_score!=null?g.home_score:'')+'">'+
+                  '<span class="v">v</span>'+
+                  '<input type="text" inputmode="numeric" data-sc="'+DSUI.attr(g.id)+'" data-side="a" '+
+                    'aria-label="Away score" value="'+(g.away_score!=null?g.away_score:'')+'">'+
+                '</span>'+
+                '<span class="pl-side pl-away'+(aw?' is-win':'')+'">'+
+                  seed(g.away_seed)+'<span class="pl-nm">'+DSUI.esc(g.away_name)+'</span></span>'+
                 /* Each game carries its own date and time. Two games in a
                    round are rarely an even 55 minutes apart once the day
                    has actually been played. */
-                '<input type="date" data-gd="'+DSUI.attr(g.id)+'" style="max-width:142px" '+
-                  'value="'+DSUI.attr(g.game_date||'')+'" aria-label="Game date">'+
-                '<input type="text" data-gt="'+DSUI.attr(g.id)+'" style="max-width:72px" '+
-                  'value="'+DSUI.attr(g.game_time?String(g.game_time).slice(0,5):'')+'" aria-label="Start time">'+
+                '<span class="pl-when">'+
+                  '<input type="date" data-gd="'+DSUI.attr(g.id)+'" '+
+                    'value="'+DSUI.attr(g.game_date||'')+'" aria-label="Game date">'+
+                  '<input type="text" data-gt="'+DSUI.attr(g.id)+'" '+
+                    'value="'+DSUI.attr(g.game_time?String(g.game_time).slice(0,5):'')+'" aria-label="Start time">'+
+                '</span>'+
                 '<button class="btn btn-outline btn-sm" data-save="'+DSUI.attr(g.id)+'">Save</button>'+
               '</div>';
-            }).join('')+'</div>' : '')+
+            }).join('')+'</div>' : '<p class="pl-empty">Not drawn yet.</p>')+
         '</div>';
       }
 
-      return '<div class="form-card">'+
-        '<div style="display:flex;align-items:center;gap:12px;margin-bottom:4px">'+
-          '<h2 class="h-sm" style="margin:0">'+DSUI.esc(b.bracket_name)+'</h2>'+
+      return '<section class="pl-bracket">'+
+        '<header class="pl-bracket-head">'+
+          '<h2>'+DSUI.esc(b.bracket_name)+'</h2>'+
           '<span class="pill pill-outline">'+size+' teams</span>'+
-          '<span style="flex:1"></span>'+
-          '<button class="btn btn-outline btn-sm" data-delbk="'+DSUI.attr(b.bracket_id)+'" '+
-            'data-name="'+DSUI.attr(b.bracket_name)+'" style="color:var(--clay)">Delete bracket</button>'+
-        '</div>'+
-        (b.bracket_note?'<p class="muted" style="font-size:.88rem;margin:0 0 12px">'+
-          DSUI.esc(b.bracket_note)+'</p>':'')+
-        '<details style="margin-bottom:14px"><summary class="muted" style="cursor:pointer;font-size:.9rem">'+
-          'Seeding</summary><div style="margin-top:12px">'+seatRows+
-          '<p class="muted" style="font-size:.85rem;margin:8px 0 0">Changing a seed takes effect '+
-          'immediately. Regenerate the first round afterwards to redraw the matchups.</p></div></details>'+
+          '<span class="pl-grow"></span>'+
+          '<button class="btn btn-sm pl-del" data-delbk="'+DSUI.attr(b.bracket_id)+'" '+
+            'data-name="'+DSUI.attr(b.bracket_name)+'">Delete bracket</button>'+
+        '</header>'+
+        (b.bracket_note?'<p class="pl-bracket-note">'+DSUI.esc(b.bracket_note)+'</p>':'')+
+        '<div class="pl-bracket-body">'+
+        '<details class="pl-seeding"><summary>Seeding</summary><div class="pl-seats">'+seatRows+
+          '<p class="hint">Changing a seed takes effect immediately. Redraw the first round '+
+          'afterwards to apply it to the matchups.</p></div></details>'+
         roundBlocks+
-        '<div id="plmsg-'+DSUI.attr(b.bracket_id)+'" style="margin-top:10px"></div>'+
-      '</div>';
+        '<div id="plmsg-'+DSUI.attr(b.bracket_id)+'" class="pl-msg"></div>'+
+      '</div></section>';
     }).join('')
     : msg('warn','<strong>No brackets yet.</strong> Use "Build brackets" above, '+
           'or add one by hand below.');
