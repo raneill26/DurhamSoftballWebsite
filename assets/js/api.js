@@ -197,7 +197,11 @@
     listChampions: function () { return rpc('list_champions', {}); },
     saveChampion: function (c) {
       return rpc('admin_save_champion', { p_token: adminToken(), p_id: c.id || null,
-        p_label: c.label, p_league: c.league || null, p_team: c.team_name || null,
+        /* p_league is always null now: the only championship is the A League
+           one, so it was a field that said nothing. The parameter stays
+           because the function requires it, and the column is left in place
+           so existing rows are not rewritten. */
+        p_label: c.label, p_league: null, p_team: c.team_name || null,
         p_photo: c.photo_url || null, p_caption: c.caption || null,
         /* Higher floats to the top, so this is the season number. Explicit
            null rather than 0: an unnumbered champion sorts last, it does not

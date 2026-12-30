@@ -37,10 +37,11 @@
 <script src="assets/js/site.js?v=t007216"></script>
 <script>
 (function(){
+  /* No league prefix. The championship is the A League one, so naming it on
+     every card added a word and no information. Old rows may still carry a
+     league value in the database; it is simply not read here. */
   function teamLine(c){
-    return c.team
-      ? (c.league ? c.league+' League: ' : '')+DSUI.esc(c.team)
-      : 'Winning team not recorded yet';
+    return c.team ? DSUI.esc(c.team) : 'Winning team not recorded yet';
   }
 
   function draw(list){
@@ -79,7 +80,7 @@
     DSAPI.listChampions().then(function(rows){
       if(!rows || !rows.length) return;
       draw(rows.map(function(r){
-        return { season:r.label, league:r.league||'', team:r.team_name||'',
+        return { season:r.label, team:r.team_name||'',
                  photo:r.photo_url||'', caption:r.caption||r.label };
       }));
     }).catch(function(){ /* keep the built-in list */ });

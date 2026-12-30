@@ -240,12 +240,10 @@
         '<input type="text" id="cl" placeholder="e.g. 2026 Summer"></div>'+
       '<div class="field-row"><label for="ct">Winning team</label>'+
         '<input type="text" id="ct" placeholder="Champion"></div>'+
-      '<div class="field-row"><label for="cg">League</label>'+
-        '<select class="field" id="cg" style="width:100%">'+
-          '<option value="">Not recorded</option><option value="A">A</option>'+
-          '<option value="B">B</option></select></div>'+
-      /* The league input used to be read as getElementById('cg') with no such
-         element on the page, so Add threw a TypeError every time. */
+      /* No league field. The championship that matters is A League, so
+         recording it on every row said nothing and left a dropdown to get
+         wrong. The column still exists and old values are left alone; it is
+         simply not asked for or shown any more. */
       '<div class="field-row"><label for="cn">Order number</label>'+
         '<input type="number" id="cn" placeholder="e.g. 16">'+
         '<div class="hint">The season number. Higher sits nearer the top, so newer seasons '+
@@ -278,13 +276,11 @@
       DSAPI.saveChampion({
         label: label,
         team_name: document.getElementById('ct').value.trim(),
-        league: document.getElementById('cg').value,
         photo_url: document.getElementById('cp').value,
         sort_order: document.getElementById('cn').value
       }).then(function(){
         setHTML('cmsg', msg('ok','Added.'));
         ['cl','ct','cn','cp'].forEach(function(id){ document.getElementById(id).value=''; });
-        document.getElementById('cg').value='';
         setHTML('cprev','');
         document.getElementById('cclear').classList.add('hide');
         b.disabled=false; b.textContent='Add champion';
@@ -308,12 +304,6 @@
         '<input type="text" id="'+u+'l" value="'+DSUI.attr(c.label||'')+'"></div>'+
       '<div class="field-row"><label>Winning team</label>'+
         '<input type="text" id="'+u+'t" value="'+DSUI.attr(c.team_name||'')+'"></div>'+
-      '<div class="field-row"><label>League</label>'+
-        '<select class="field" id="'+u+'g" style="width:100%">'+
-          ['','A','B'].map(function(L){
-            return '<option value="'+L+'"'+(((c.league||'')===L)?' selected':'')+'>'+
-                   (L||'Not recorded')+'</option>';
-          }).join('')+'</select></div>'+
       '<div class="field-row"><label>Order number</label>'+
         '<input type="number" id="'+u+'n" value="'+(c.sort_order==null?'':c.sort_order)+'">'+
         '<div class="hint">Higher sits nearer the top.</div></div>'+
@@ -357,7 +347,6 @@
       DSAPI.saveChampion({
         id: c.id, label: label,
         team_name: g('t').value.trim(),
-        league: g('g').value,
         photo_url: g('p').value,
         sort_order: g('n').value
       }).then(loadChamps)
@@ -413,7 +402,7 @@
         return '<div class="admin-item" data-id="'+DSUI.attr(c.id)+'">'+
           (c.photo_url?'<img src="'+DSUI.srcAttr(c.photo_url)+'" alt="">':'<div></div>')+
           '<div class="meta"><b>'+DSUI.esc(c.label)+'</b>'+
-          '<span>'+DSUI.esc([c.league,c.team_name].filter(Boolean).join(' League: ')||'Team not recorded')+
+          '<span>'+DSUI.esc(c.team_name||'Team not recorded')+
           (c.photo_url?'':' &middot; no photo')+
           ' &middot; '+(c.sort_order==null
             ? '<span style="color:var(--loss)">no order number</span>'
