@@ -57,6 +57,27 @@
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:calc(var(--header-h) + 16px)}
 body{margin:0;font-family:var(--body);font-size:16px;line-height:1.65;color:var(--text);background:var(--paper);-webkit-font-smoothing:antialiased}
+
+/* Hidden message in the overscroll above the page.
+
+   How it works: body has its own background, so in normal scrolling it paints
+   over this fixed element, which sits at z-index -1. Rubber-band past the top
+   and the body's background box travels down with it, uncovering the strip
+   underneath. html's background is what shows behind, so it is set to match.
+
+   Only appears where the browser does elastic overscroll, which is Safari and
+   Chrome on macOS and iOS. On Windows and Linux there is nothing to pull down
+   and nothing is missed. */
+html{background:#fff}
+body::before{
+  content:"Go Heels!";
+  position:fixed;top:0;left:0;right:0;height:86px;
+  display:flex;align-items:center;justify-content:center;
+  z-index:-1;pointer-events:none;
+  color:#4B9CD3;                        /* Carolina blue */
+  font-family:var(--display);font-size:1.7rem;font-weight:700;
+  letter-spacing:.06em;text-transform:uppercase;
+}
 img{max-width:100%;display:block}
 a{color:inherit;text-decoration:none}
 button{font:inherit;cursor:pointer}
@@ -447,6 +468,24 @@ a.gc-team-name:hover{color:var(--clay)}
 .champ-season{font-family:var(--display);font-size:1.3rem;font-weight:700;text-transform:uppercase;line-height:1.1}
 .champ-team{color:var(--text-soft);margin-top:6px;font-size:.95rem}
 .champ-empty{border:1px dashed var(--line-2);border-radius:var(--r);padding:34px 24px;text-align:center;background:#fff}
+
+/* The reigning champions, full width above the grid. The photo gets a taller
+   crop than the small cards because at this size 4/3 leaves a very deep
+   image, and these are wide team shots. */
+.champ-hero{margin:0 0 26px}
+.champ-hero img{aspect-ratio:21/9;object-position:center 40%}
+.champ-hero .champ-body{padding:24px 28px}
+.champ-hero .champ-season{font-size:2rem}
+.champ-hero .champ-team{font-size:1.05rem;margin-top:8px}
+.champ-latest-tag{display:inline-block;margin-bottom:10px;padding:4px 11px;border-radius:999px;
+  background:var(--clay);color:#fff;font-family:var(--display);font-size:.8rem;
+  letter-spacing:.09em;text-transform:uppercase}
+@media (max-width:700px){
+  /* Back to the card crop on a phone: 21/9 across a narrow screen is a strip
+     too short to make out faces in. */
+  .champ-hero img{aspect-ratio:4/3}
+  .champ-hero .champ-season{font-size:1.5rem}
+}
 
 /* ---------- Forms / registration ---------- */
 .form-card{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:26px;box-shadow:var(--shadow-sm)}

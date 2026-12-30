@@ -23,8 +23,11 @@
 </div>
 <main class="section">
   <div class="wrap">
+    <!-- The most recent champion gets the full width, the rest fall into the
+         grid beneath. Two containers rather than one grid with a spanning
+         first child, so the hero can have its own layout at every width. -->
+    <div id="champ-latest"></div>
     <div class="champ-grid" id="champs"></div>
-    <div id="champ-note" style="margin-top:34px"></div>
   </div>
 </main>
 <div data-footer></div>
@@ -34,18 +37,42 @@
 <script src="assets/js/site.js?v=t007216"></script>
 <script>
 (function(){
-  function draw(list){
-  document.getElementById('champs').innerHTML = list.map(function(c){
-    return '<figure class="champ">'+
-      '<img src="'+DSUI.srcAttr(c.photo)+'" alt="'+DSUI.esc(c.caption||c.season)+'" loading="lazy">'+
-      '<figcaption class="champ-body">'+
-        '<div class="champ-season">'+DSUI.esc(c.season)+'</div>'+
-        (c.team
-          ? '<div class="champ-team">'+(c.league?c.league+' League: ':'')+DSUI.esc(c.team)+'</div>'
-          : '<div class="champ-team">Winning team not recorded yet</div>')+
-      '</figcaption></figure>';
-  }).join('');
+  function teamLine(c){
+    return c.team
+      ? (c.league ? c.league+' League: ' : '')+DSUI.esc(c.team)
+      : 'Winning team not recorded yet';
   }
+
+  function draw(list){
+    var hero = document.getElementById('champ-latest');
+    var grid = document.getElementById('champs');
+    if(!list.length){ hero.innerHTML=''; grid.innerHTML=''; return; }
+
+    /* list is already in order: list_champions sorts by sort_order desc, so
+       the first row is the most recent season. The page does not re-sort,
+       which is what keeps the admin's order numbers meaningful. */
+    var top = list[0], rest = list.slice(1);
+
+    hero.innerHTML =
+      '<figure class="champ champ-hero">'+
+        '<img src="'+DSUI.srcAttr(top.photo)+'" alt="'+DSUI.esc(top.caption||top.season)+'">'+
+        '<figcaption class="champ-body">'+
+          '<div class="champ-latest-tag">Reigning champions</div>'+
+          '<div class="champ-season">'+DSUI.esc(top.season)+'</div>'+
+          '<div class="champ-team">'+teamLine(top)+'</div>'+
+        '</figcaption>'+
+      '</figure>';
+
+    grid.innerHTML = rest.map(function(c){
+      return '<figure class="champ">'+
+        '<img src="'+DSUI.srcAttr(c.photo)+'" alt="'+DSUI.esc(c.caption||c.season)+'" loading="lazy">'+
+        '<figcaption class="champ-body">'+
+          '<div class="champ-season">'+DSUI.esc(c.season)+'</div>'+
+          '<div class="champ-team">'+teamLine(c)+'</div>'+
+        '</figcaption></figure>';
+    }).join('');
+  }
+
   draw(DS.CHAMPIONS);
 
   if(DSAPI.configured()){
@@ -57,11 +84,6 @@
       }));
     }).catch(function(){ /* keep the built-in list */ });
   }
-
-  document.getElementById('champ-note').innerHTML =
-    '<div class="champ-empty">'+
-      '<h3 class="h-sm">Earlier seasons still to add</h3>'+
-    '</div>';
 })();
 </script>
 </body>
