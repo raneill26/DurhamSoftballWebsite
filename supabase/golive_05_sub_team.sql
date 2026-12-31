@@ -27,6 +27,7 @@ create index if not exists waiver_sig_subteam_idx
 -- p_sub_team is last and defaults to null, so nothing that already calls this
 -- breaks. It is only kept when the signer actually ticked substitute: a team
 -- picked and then unticked must not leave a stray association behind.
+drop function if exists sign_waiver_open(text, text, text, boolean, text, integer, text, text);
 create or replace function sign_waiver_open(
   p_sport           text,
   p_full_name       text,
@@ -160,6 +161,7 @@ end; $$;
 
 
 -- ------------------------------------------------- the admin sees the team
+drop function if exists admin_unmatched_waivers(uuid, text);
 create or replace function admin_unmatched_waivers(p_token uuid, p_season text)
 returns table (id uuid, full_name text, email text, is_substitute boolean,
                signed_at timestamptz, email_in_use boolean,
@@ -182,6 +184,7 @@ end; $$;
 
 -- Who is subbing for whom, this season. Useful on its own and the thing the
 -- whole change exists to answer.
+drop function if exists admin_substitutes(uuid, text);
 create or replace function admin_substitutes(p_token uuid, p_season text)
 returns table (full_name text, email text, team_id text, team_name text,
                league text, signed_at timestamptz)

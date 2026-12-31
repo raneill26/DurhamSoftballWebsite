@@ -5,6 +5,7 @@ node_modules/
 
 # Never publish operational SQL or real credentials. GitHub Pages serves the
 # repository root, so anything tracked here is a public URL.
+supabase/.temp/
 supabase/set_passcodes.sql
 supabase/*.local.sql
 *.local.sql
